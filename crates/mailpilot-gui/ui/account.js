@@ -1,5 +1,6 @@
 // MailPilot account window. Sends the form (including the password) straight to Rust, which
-// stores the password in the OS keyring. Text is shown with textContent only.
+// stores the password in the OS keyring; the connection test is a separate step without the
+// password. Text is shown with textContent only.
 'use strict';
 (() => {
   const { invoke } = window.__TAURI__.core;
@@ -11,8 +12,17 @@
     p.textContent = text;
     if (cls) p.className = cls;
     $('result').appendChild(p);
+    return p;
   }
   function clearResult() { while ($('result').firstChild) $('result').removeChild($('result').firstChild); }
+  function button(text, cls, onClick) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'btn ' + (cls || '');
+    b.textContent = text;
+    b.addEventListener('click', onClick);
+    return b;
+  }
 
   // Sensible defaults: the username shown follows the e-mail address; ports set the security.
   $('email').addEventListener('input', () => {
@@ -26,13 +36,43 @@
     $('smtp-security').value = $('smtp-port').value === '465' ? 'tls' : 'starttls';
   });
 
+  async function testAccount(id) {
+    line('Verbinding testen… (inloggen zonder iets te verzenden)');
+    let t;
+    try { t = await invoke('account_test'); } catch (err) { line(String(err), 'error'); return; }
+    clearResult();
+    line(`Account '${id}' is opgeslagen.`, 'ok');
+    line(t.imap_ok ? '✓ Ontvangen (IMAP): verbinden en inloggen gelukt.' : `✗ Ontvangen (IMAP): ${t.imap_error}`, t.imap_ok ? 'ok' : 'error');
+    line(t.smtp_ok ? '✓ Verzenden (SMTP): verbinden en inloggen gelukt (niets verzonden).' : `✗ Verzenden (SMTP): ${t.smtp_error}`, t.smtp_ok ? 'ok' : 'error');
+    if (t.imap_ok && t.smtp_ok) {
+      line('Klaar. Uw mail verschijnt in het hoofdvenster; dit venster kunt u sluiten.');
+      return;
+    }
+    line('Klopt er iets niet, zoals een tikfout in het wachtwoord of de server? Pas het aan en probeer opnieuw.');
+    const actions = document.createElement('div');
+    actions.className = 'actions';
+    actions.append(
+      button('Gegevens aanpassen en opnieuw proberen', 'primary', async () => {
+        try {
+          await invoke('account_undo');
+          clearResult();
+          line('Het account is weer verwijderd. Pas de gegevens aan en klik opnieuw op Toevoegen en testen.');
+          $('form').hidden = false;
+          $('password').focus();
+        } catch (err) { line(String(err), 'error'); }
+      }),
+      button('Toch bewaren', '', () => window.close()),
+    );
+    $('result').appendChild(actions);
+  }
+
   $('form').addEventListener('submit', async (e) => {
     e.preventDefault();
     if (busy) return;
     busy = true;
     $('btn-add').disabled = true;
     clearResult();
-    line('Account opslaan en verbinding testen… (er wordt niets verzonden)');
+    line('Account opslaan…');
     const form = {
       id: $('id').value.trim(),
       email: $('email').value.trim(),
@@ -48,18 +88,14 @@
       signature: $('signature').value,
       password: $('password').value,
     };
-    // The page keeps the password no longer than needed.
+    // The field is cleared at once; on a retry the user types the password again.
     $('password').value = '';
     try {
       const r = await invoke('account_add', { form });
       form.password = '';
-      clearResult();
-      line(`Account '${r.id}' is opgeslagen.`, 'ok');
-      line(r.imap_ok ? '✓ Ontvangen (IMAP): verbinding en inloggen gelukt.' : `✗ Ontvangen (IMAP): ${r.imap_error}`, r.imap_ok ? 'ok' : 'error');
-      line(r.smtp_ok ? '✓ Verzenden (SMTP): verbinding en inloggen gelukt (niets verzonden).' : `✗ Verzenden (SMTP): ${r.smtp_error}`, r.smtp_ok ? 'ok' : 'error');
-      if (r.imap_ok && r.smtp_ok) line('Klaar. U kunt dit venster sluiten; uw mail verschijnt in het hoofdvenster.');
-      else line('Het account is opgeslagen. Controleer de instellingen of het wachtwoord; in een terminal kunt u "mailpilot doctor" gebruiken.');
       $('form').hidden = true;
+      clearResult();
+      await testAccount(r.id);
     } catch (err) {
       form.password = '';
       clearResult();

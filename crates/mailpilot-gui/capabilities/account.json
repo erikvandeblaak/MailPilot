@@ -5,6 +5,8 @@
     "account"
   ],
   "permissions": [
-    "allow-account-add"
+    "allow-account-add",
+    "allow-account-test",
+    "allow-account-undo"
   ]
 }

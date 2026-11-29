@@ -120,7 +120,7 @@ fn approval_commands_only_in_the_approval_window() {
                     "{name}: {p} outside the approval window"
                 );
             }
-            if p.contains("account-add") {
+            if p.starts_with("allow-account-") {
                 assert_eq!(
                     windows,
                     ["account"],

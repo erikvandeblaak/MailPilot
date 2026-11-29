@@ -684,6 +684,27 @@ Windows en geslaagd op Linux, 278 tests groen op beide systemen.
   verzenden.
 - Live bijwerken bewaakt ook `config.toml`, zodat het nieuwe account meteen in het hoofdvenster
   staat.
+- **Na een onafhankelijke review aangescherpt:**
+  - opslaan (`account_add`) en testen (`account_test`, zonder wachtwoord) zijn aparte stappen, zodat
+    het wachtwoord maar milliseconden in het proces staat in plaats van tijdens de hele
+    verbindingstest;
+  - het wachtwoord wordt rechtstreeks naar `SecretString` gelezen. Een verkeerd type geeft een vaste
+    fout en wordt nooit herhaald (test);
+  - één slot voor accountwijzigingen. De configuratie wordt vlak voor het opslaan opnieuw van schijf
+    gelezen, zodat een wijziging die intussen in een terminal is gemaakt blijft staan (test). Een
+    onleesbare `config.toml` wordt geweigerd en niet overschreven (test);
+  - oude SMTP- en Gmail-geheimen onder dezelfde id worden gewist (test);
+  - lengtegrenzen en geen onzichtbare tekens in de kern (test). Sleutelbosaanroepen draaien buiten de
+    async-runtime;
+  - een mislukte opruiming na een fout wordt gemeld, met een audit-event `credential.rollback`;
+  - na een mislukte test kan het venster het net toegevoegde account weer verwijderen
+    (`account_undo`, alleen dat account) en opnieuw beginnen.
+- **Restrisico:**
+  - het venster heeft geen bewijs dat er een mens bedient. Een proces van dezelfde gebruiker dat de
+    app schoon start en via schermbesturing bedient, kan een account toevoegen (zie § 5.9);
+  - de vrijgegeven, niet gewiste kopieën van het wachtwoord in het geheugen van de webview en van
+    de IPC-laag zijn niet te voorkomen;
+  - `content_protected` werkt alleen op Windows.
 - **Gemeten met `--selftest-ui`:** het account wordt opgeslagen, het wachtwoord staat alleen in de
   (test)sleutelbos en niet in `config.toml`, en het verschijnt in het hoofdvenster. In beperkte
   modus wordt het venster geweigerd. Resultaat: 32/32 vertrouwd en 22/22 beperkt, op Windows en

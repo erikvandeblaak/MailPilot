@@ -75,6 +75,38 @@ pub struct NewImapAccount {
     pub signature: String,
 }
 
+/// Longest accepted password for a new account.
+pub const MAX_PASSWORD_CHARS: usize = 1024;
+
+impl NewImapAccount {
+    /// Length limits and no control characters (the signature may contain line breaks).
+    pub fn check_limits(&self) -> Result<()> {
+        let short = [
+            &self.id,
+            &self.email,
+            &self.display_name,
+            &self.sender_name,
+            &self.imap_host,
+            &self.smtp_host,
+            &self.username,
+        ];
+        if short.iter().any(|f| f.chars().count() > 512) || self.signature.chars().count() > 4000 {
+            return Err(MailPilotError::validation("Een veld is te lang."));
+        }
+        if short.iter().any(|f| f.chars().any(char::is_control))
+            || self
+                .signature
+                .chars()
+                .any(|c| c.is_control() && c != '\n' && c != '\r' && c != '\t')
+        {
+            return Err(MailPilotError::validation(
+                "Een veld bevat ongeldige (onzichtbare) tekens.",
+            ));
+        }
+        Ok(())
+    }
+}
+
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 pub struct InboxResult {
     pub messages: Vec<SummaryView>,
@@ -143,6 +175,8 @@ pub struct MailService {
     credentials: Arc<dyn CredentialStore>,
     factory: Arc<dyn ProviderFactory>,
     providers: tokio::sync::Mutex<HashMap<AccountId, Arc<dyn MailProvider>>>,
+    /// Serialises account additions and removals in this process.
+    account_lock: tokio::sync::Mutex<()>,
 }
 
 impl MailService {
@@ -163,6 +197,7 @@ impl MailService {
             credentials,
             factory,
             providers: tokio::sync::Mutex::new(HashMap::new()),
+            account_lock: tokio::sync::Mutex::new(()),
         };
         s.maintenance();
         s
@@ -1821,12 +1856,15 @@ impl MailService {
         Ok(self.provider(id).await?.capabilities())
     }
 
-    /// Check connectivity of one account (no side effects).
     /// Add an IMAP/SMTP account and store its password in the OS keyring. Only a human at a
     /// trusted interface (`may_approve`: dashboard, interactive CLI, desktop app started
     /// cleanly) may do this. The password is never written to the configuration, the audit
-    /// log or any output. On failure nothing is left behind: a stored password is removed
-    /// again when the configuration cannot be saved.
+    /// log or any output.
+    ///
+    /// Concurrency and failure (security review of "account toevoegen in de app"): one lock for
+    /// all account changes in this process; the configuration is re-read from disk right
+    /// before saving, so a setting changed meanwhile in a terminal is kept; a stored password
+    /// is removed again when saving fails, and a failed removal is reported, not hidden.
     pub async fn add_imap_account(
         &self,
         a: NewImapAccount,
@@ -1841,8 +1879,21 @@ impl MailService {
                 "Een account toevoegen kan alleen in de vertrouwde lokale MailPilot-interface.",
             ));
         }
+        a.check_limits()?;
+        let pw_len = password.expose_secret().chars().count();
+        if pw_len == 0 {
+            return Err(MailPilotError::validation("Vul het wachtwoord in."));
+        }
+        if pw_len > MAX_PASSWORD_CHARS {
+            return Err(MailPilotError::validation("Het wachtwoord is te lang."));
+        }
+        let _guard = self.account_lock.lock().await;
         let id = AccountId::new(a.id.trim())?;
-        if self.config().accounts.contains_key(id.as_str()) {
+        // Refuse rather than overwrite a configuration file that cannot be read.
+        let on_disk = Config::load(&self.paths.config_file)?;
+        if on_disk.accounts.contains_key(id.as_str())
+            || self.config().accounts.contains_key(id.as_str())
+        {
             return Err(MailPilotError::validation(format!(
                 "Account '{id}' bestaat al."
             )));
@@ -1861,9 +1912,6 @@ impl MailService {
             "" => email.clone(),
             u => u.to_owned(),
         };
-        if password.expose_secret().is_empty() {
-            return Err(MailPilotError::validation("Vul het wachtwoord in."));
-        }
         let display = match a.display_name.trim() {
             "" => id.to_string(),
             d => d.to_owned(),
@@ -1894,31 +1942,127 @@ impl MailService {
             oauth_client_file: None,
             gmail_access: None,
         };
-        let mut cfg = self.config();
-        cfg.accounts.insert(id.to_string(), acc);
-        cfg.validate()?;
+        // Validate against what is on disk now.
+        let mut probe = on_disk.clone();
+        probe.accounts.insert(id.to_string(), acc.clone());
+        probe.validate()?;
         if let StoreStatus::Unavailable { reason } = self.credentials.status() {
             return Err(MailPilotError::credential_store(format!(
                 "De beveiligde opslag is niet beschikbaar: {reason}"
             ))
             .with_hint("MailPilot slaat wachtwoorden nooit onversleuteld op."));
         }
-        self.credentials
-            .set(&id, SecretKind::ImapPassword, password)?;
+        // Clear secrets a previous account with this id may have left (an old SMTP password
+        // would otherwise take precedence), then store the new one, off the async runtime.
+        let creds = self.credentials.clone();
+        let cid = id.clone();
+        let secret = password.clone();
+        tokio::task::spawn_blocking(move || {
+            for k in [SecretKind::SmtpPassword, SecretKind::GmailRefreshToken] {
+                let _ = creds.delete(&cid, k);
+            }
+            creds.set(&cid, SecretKind::ImapPassword, &secret)
+        })
+        .await
+        .map_err(|e| {
+            MailPilotError::internal(format!("Opslaan van het wachtwoord mislukte: {e}"))
+        })??;
         self.audit_event(
             "credential.set",
             Some(&id),
             iface,
             Some(SecretKind::ImapPassword.label_nl().into()),
         );
-        if let Err(e) = self.save_config(cfg, iface).await {
-            let _ = self.credentials.delete(&id, SecretKind::ImapPassword);
-            return Err(e);
+        // Re-read the configuration just before saving: keep changes made meanwhile.
+        let saved = match Config::load(&self.paths.config_file) {
+            Ok(mut fresh) if !fresh.accounts.contains_key(id.as_str()) => {
+                fresh.accounts.insert(id.to_string(), acc);
+                match fresh.validate() {
+                    Ok(()) => self.save_config(fresh, iface).await,
+                    Err(e) => Err(e),
+                }
+            }
+            Ok(_) => Err(MailPilotError::validation(format!(
+                "Account '{id}' bestaat al."
+            ))),
+            Err(e) => Err(e),
+        };
+        if let Err(e) = saved {
+            let creds = self.credentials.clone();
+            let cid = id.clone();
+            let removed =
+                tokio::task::spawn_blocking(move || creds.delete(&cid, SecretKind::ImapPassword))
+                    .await
+                    .map_err(|e| MailPilotError::internal(e.to_string()))
+                    .and_then(|r| r);
+            self.audit(
+                "credential.rollback",
+                None,
+                Some(&id),
+                iface,
+                if removed.is_ok() {
+                    AuditOutcome::Ok
+                } else {
+                    AuditOutcome::Failed
+                },
+                None,
+                None,
+            );
+            return Err(match removed {
+                Ok(()) => e,
+                Err(_) => e.with_hint(
+                    "Het al opgeslagen wachtwoord kon niet worden verwijderd; verwijder het zo nodig \
+                     in Windows Referentiebeheer of de sleutelbos.",
+                ),
+            });
         }
         self.audit_event("account.added", Some(&id), iface, None);
         Ok(id)
     }
 
+    /// Remove an account from MailPilot (configuration, local data, stored secrets). The mail
+    /// at the provider is not touched. Only for a human at a trusted interface; used by the
+    /// app to undo an account it just added (e.g. after a typo in the password).
+    pub async fn remove_account(&self, id: &AccountId, iface: Interface) -> Result<()> {
+        use crate::credentials::SecretKind;
+        if !iface.may_approve() {
+            return Err(MailPilotError::policy(
+                "Een account verwijderen kan alleen in de vertrouwde lokale MailPilot-interface.",
+            ));
+        }
+        let _guard = self.account_lock.lock().await;
+        let mut cfg = Config::load(&self.paths.config_file)?;
+        if cfg.accounts.remove(id.as_str()).is_none() {
+            return Err(MailPilotError::not_found(format!(
+                "Account '{id}' bestaat niet."
+            )));
+        }
+        self.save_config(cfg, iface).await?;
+        self.forget_account(id, iface)?;
+        let creds = self.credentials.clone();
+        let cid = id.clone();
+        let failed = tokio::task::spawn_blocking(move || {
+            [
+                SecretKind::ImapPassword,
+                SecretKind::SmtpPassword,
+                SecretKind::GmailRefreshToken,
+            ]
+            .into_iter()
+            .filter(|k| creds.delete(&cid, *k).is_err())
+            .count()
+        })
+        .await
+        .unwrap_or(1);
+        if failed > 0 {
+            return Err(MailPilotError::credential_store(
+                "Het account is verwijderd, maar niet alle opgeslagen wachtwoorden konden worden \
+                 verwijderd.",
+            ));
+        }
+        Ok(())
+    }
+
+    /// Check connectivity of one account (no side effects).
     pub async fn check_account(&self, id: &AccountId) -> Result<()> {
         self.provider(id).await?.check().await
     }

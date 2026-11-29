@@ -924,3 +924,73 @@ async fn adding_an_account_is_for_humans_and_keeps_the_password_out_of_the_confi
         .is_err()
     );
 }
+
+/// Security review of "account toevoegen in de app": stale secrets cleared, limits enforced,
+/// changes made elsewhere kept, unreadable configuration never overwritten, undo for humans only.
+#[tokio::test]
+async fn adding_and_removing_accounts_is_robust() {
+    use mailpilot_app::credentials::SecretKind;
+    use secrecy::{ExposeSecret, SecretString};
+    let dir = tempfile::tempdir().unwrap_or_else(|e| panic!("{e}"));
+    let (svc, _state) = testkit::service(cfg(SecurityMode::Draft), dir.path());
+    let pw = SecretString::from("nieuw-wachtwoord".to_owned());
+    let werk = ok(AccountId::new("werk"));
+    // A leftover SMTP password of an earlier account with the same id.
+    ok(svc.credentials().set(
+        &werk,
+        SecretKind::SmtpPassword,
+        &SecretString::from("oud-smtp".to_owned()),
+    ));
+    // A setting changed elsewhere (e.g. in a terminal) after the service loaded its config.
+    let path = dir.path().join("config.toml");
+    let mut on_disk = svc.config();
+    on_disk.sync.timeout_seconds = 77;
+    ok(on_disk.save(&path));
+    ok(svc
+        .add_imap_account(new_account("werk"), &pw, Interface::Gui)
+        .await);
+    assert!(
+        ok(svc.credentials().get(&werk, SecretKind::SmtpPassword)).is_none(),
+        "stale SMTP password removed"
+    );
+    assert_eq!(
+        svc.config().sync.timeout_seconds,
+        77,
+        "change made elsewhere kept"
+    );
+    // Limits and invisible characters.
+    let mut bad = new_account("x1");
+    bad.sender_name = "Erik\u{1b}[31m".into();
+    assert!(
+        svc.add_imap_account(bad, &pw, Interface::Gui)
+            .await
+            .is_err()
+    );
+    let long = SecretString::from("p".repeat(mailpilot_app::service::MAX_PASSWORD_CHARS + 1));
+    assert!(
+        svc.add_imap_account(new_account("x2"), &long, Interface::Gui)
+            .await
+            .is_err()
+    );
+    // Undo: only for humans; removes configuration and secrets.
+    assert!(
+        svc.remove_account(&werk, Interface::GuiUntrusted)
+            .await
+            .is_err()
+    );
+    assert!(svc.remove_account(&werk, Interface::Mcp).await.is_err());
+    ok(svc.remove_account(&werk, Interface::Gui).await);
+    assert!(!svc.config().accounts.contains_key("werk"));
+    assert!(ok(svc.credentials().get(&werk, SecretKind::ImapPassword)).is_none());
+    // An unreadable configuration file is refused, not overwritten.
+    ok(std::fs::write(&path, "dit is [geen geldige toml")
+        .map_err(|e| mailpilot_core::MailPilotError::internal(e.to_string())));
+    assert!(
+        svc.add_imap_account(new_account("x3"), &pw, Interface::Gui)
+            .await
+            .is_err()
+    );
+    let after = std::fs::read_to_string(&path).unwrap_or_default();
+    assert_eq!(after, "dit is [geen geldige toml", "file left as it was");
+    let _ = pw.expose_secret();
+}

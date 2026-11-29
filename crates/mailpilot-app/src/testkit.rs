@@ -329,9 +329,15 @@ pub fn message(
 pub fn service(mut cfg: Config, home: &std::path::Path) -> (MailService, Arc<Mutex<MockState>>) {
     cfg.accounts
         .insert("prot".into(), account_config("erik@example.test"));
+    // Like the real service, the configuration lives on disk: code that re-reads
+    // config.toml (e.g. adding an account) then sees the same accounts as the service.
+    let paths = Paths::under(home);
+    let _ = std::fs::create_dir_all(home);
+    cfg.save(&paths.config_file)
+        .unwrap_or_else(|e| panic!("testkit config: {e}"));
     let state = Arc::new(Mutex::new(MockState::default()));
     let svc = MailService::new(
-        Paths::under(home),
+        paths,
         cfg,
         Store::open_in_memory().unwrap_or_else(|e| panic!("{e}")),
         Arc::new(SessionStore::default()),

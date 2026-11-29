@@ -37,6 +37,8 @@ pub struct AppState {
     pub lockout: std::sync::Mutex<crate::approve::Lockout>,
     /// Webview data directory (each window gets its own sub-directory).
     pub webview_dir: std::path::PathBuf,
+    /// The account added in the account window (the only one it may test or undo).
+    pub account_added: std::sync::Mutex<Option<mailpilot_core::ids::AccountId>>,
     /// UI self-test mode (feature `selftest` only).
     #[cfg_attr(not(feature = "selftest"), allow(dead_code))]
     pub selftest_ui: bool,

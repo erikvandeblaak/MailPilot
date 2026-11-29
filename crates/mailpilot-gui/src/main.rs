@@ -1,6 +1,7 @@
 //! MailPilot Desktop (GUI_DESIGN.md, ADR 0008). Phase 1: read-only app (accounts, folders,
-//! messages as plain text, the approval queue and Claude's activity) on top of the phase-0
-//! protections. It approves nothing; approvals happen in the terminal.
+//! messages as plain text, the approval queue and Claude's activity), writing and proposing,
+//! approving in a separate approval window and adding accounts in a separate account window,
+//! on top of the phase-0 protections (GUI_DESIGN.md).
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod accounts;
@@ -95,6 +96,7 @@ fn main() -> ExitCode {
             approval: std::sync::Mutex::new(None),
             approval_executing: std::sync::atomic::AtomicBool::new(false),
             lockout: std::sync::Mutex::new(approve::Lockout::default()),
+            account_added: std::sync::Mutex::new(None),
             webview_dir: webview_dir.clone(),
             selftest_ui,
         })
@@ -126,6 +128,8 @@ fn main() -> ExitCode {
                 approve::reject,
                 accounts::open_account_window,
                 accounts::account_add,
+                accounts::account_test,
+                accounts::account_undo,
                 commands::approval_probe,
                 commands::selftest_report
             ]);

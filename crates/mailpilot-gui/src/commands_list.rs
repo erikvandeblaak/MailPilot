@@ -27,6 +27,8 @@ pub const COMMANDS: &[&str] = &[
     "reject",
     "open_account_window",
     "account_add",
+    "account_test",
+    "account_undo",
     "approval_probe",
     "selftest_report",
 ];
