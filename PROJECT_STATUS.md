@@ -137,7 +137,7 @@ daar onopgemerkt).
   i.p.v. via .NET dat %VAR% uitvouwt en het type wijzigt; 'al in PATH' niet meer geclaimd; cmdkey
   op Nederlandstalige Windows; zichtbare fouten bij gegevensverwijdering; bureaubladsnelkoppeling
   alleen als zelf gemaakt). Maintainer van het .deb: `Erik van de Blaak <erik@vandeblaak.com>`. Open:
-  geen manpage, `ci.yml` gebruikt niet-vastgepinde action-tags.
+  geen manpage. Alle GitHub Actions zijn vastgepind op commit-SHA.
 - Windows: `mailpilot-<versie>-setup.exe` (NSIS, per gebruiker). HT op Windows 11: installeren
   met/zonder PATH, herinstallatie, pad met spaties/haakjes, stil verwijderen (alles weg, PATH
   exact hersteld, gegevens bewaard), gegevensverwijderscript (PS 5.1 en 7). Grafische schermen
