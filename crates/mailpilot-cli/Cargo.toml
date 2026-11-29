@@ -37,7 +37,7 @@ workspace = true
 # Debian/Ubuntu/Linux Mint package (built with `cargo deb -p mailpilot-cli`, see scripts/linux/package.sh).
 [package.metadata.deb]
 name = "mailpilot"
-maintainer = "Erik van de Blaak <https://www.vandeblaak.com>"
+maintainer = "Erik van de Blaak <erik@vandeblaak.com>"
 copyright = "2026, Erik van de Blaak"
 license-file = ["../../LICENSE", "0"]
 extended-description = """\
