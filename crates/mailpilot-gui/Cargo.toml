@@ -37,5 +37,24 @@ tauri-build = { version = "2.8.0", features = [] }
 [dev-dependencies]
 serde_json = "1.0.154"
 
+[package.metadata.deb]
+name = "mailpilot-gui"
+maintainer = "Erik van de Blaak <erik@vandeblaak.com>"
+copyright = "2026, Erik van de Blaak"
+license-file = ["../../LICENSE", "0"]
+extended-description = """\
+Graphical app for MailPilot: read e-mail, see what Claude Code does, write replies and prepare \
+actions. Every send or mailbox change remains a proposal that you approve with a code. E-mail is \
+shown as plain text; remote content is never loaded. Dutch user interface."""
+section = "mail"
+priority = "optional"
+# $auto adds the shared libraries (WebKitGTK 4.1, GTK 3). The terminal client supplies
+# `mailpilot approvals review`, which the app opens for approving.
+depends = "$auto, mailpilot (>= 0.1.0)"
+assets = [
+    ["target/release/mailpilot-gui", "usr/bin/", "755"],
+    ["../../packaging/linux/mailpilot-gui.desktop", "usr/share/applications/", "644"],
+]
+
 [lints]
 workspace = true

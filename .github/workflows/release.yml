@@ -6,6 +6,7 @@
 #   mailpilot-<version>-setup.exe              (NSIS installer; NSIS 3.13 is installed in the job)
 #   mailpilot-<version>-linux-x86_64.tar.gz
 #   mailpilot_<version>_amd64.deb             (Linux Mint 22 / Ubuntu 24.04 and newer)
+#   mailpilot-gui_<version>_amd64.deb         (graphical app, same systems)
 #   SHA256SUMS.txt
 #
 # Nothing is published and nothing is signed: no publishing secrets, no auto-updater. Download
@@ -98,12 +99,16 @@ jobs:
             echo "tag $REF_NAME, Cargo.toml $cargo_version" >&2
             exit 1
           fi
+      - name: Build dependencies for the desktop app
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev librsvg2-dev
       - name: Install cargo-deb
         run: cargo install cargo-deb --locked --version 3.8.0
       - name: Package (tar.gz + .deb)
         run: |
           bash scripts/linux/package.sh
-          ls dist/mailpilot_*_amd64.deb
+          ls dist/mailpilot_*_amd64.deb dist/mailpilot-gui_*_amd64.deb
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: package-linux
@@ -133,7 +138,7 @@ jobs:
       - name: SHA256SUMS
         working-directory: release
         run: |
-          test "$(ls | wc -l)" -eq 4
+          test "$(ls | wc -l)" -eq 5
           sha256sum -- * > SHA256SUMS.txt
           sha256sum -c SHA256SUMS.txt
           cat SHA256SUMS.txt

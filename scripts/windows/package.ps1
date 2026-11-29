@@ -1,5 +1,5 @@
 # Builds the Windows release packages into dist\:
-#   mailpilot-<version>-windows-x86_64.zip   (mailpilot.exe, install.ps1, LICENSE, README.md)
+#   mailpilot-<version>-windows-x86_64.zip   (mailpilot.exe, mailpilot-gui.exe, install.ps1, LICENSE, README.md)
 #   mailpilot-<version>-setup.exe            (NSIS installer, per user; only when NSIS 3 is installed)
 #   SHA256SUMS.txt                           (LF line endings, verifiable with `sha256sum -c`)
 # Local, UNSIGNED build. Requires Rust (MSVC toolchain). Version = [workspace.package] in Cargo.toml.
@@ -15,11 +15,13 @@ try {
     Write-Host "MailPilot $version - packaging ($name)" -ForegroundColor Cyan
 
     if (-not $SkipBuild) {
-        cargo build --locked --release -p mailpilot-cli
+        cargo build --locked --release -p mailpilot-cli -p mailpilot-gui
         if ($LASTEXITCODE -ne 0) { throw 'release build failed' }
     }
     $exe = Join-Path $root 'target\release\mailpilot.exe'
     if (-not (Test-Path $exe)) { throw "not found: $exe" }
+    $gui = Join-Path $root 'target\release\mailpilot-gui.exe'
+    if (-not (Test-Path $gui)) { throw "not found: $gui" }
 
     $dist = [IO.Path]::GetFullPath((Join-Path $root $OutDir))
     New-Item -ItemType Directory -Force $dist | Out-Null
@@ -31,7 +33,7 @@ try {
     $pkg = Join-Path $stage $name
     New-Item -ItemType Directory -Force $pkg | Out-Null
     try {
-        Copy-Item $exe $pkg
+        Copy-Item $exe, $gui $pkg
         Copy-Item (Join-Path $PSScriptRoot 'install.ps1') $pkg
         foreach ($f in 'LICENSE', 'README.md') { Copy-Item (Join-Path $root $f) $pkg }
         $zip = Join-Path $dist "$name.zip"
@@ -51,7 +53,7 @@ try {
         New-Item -ItemType Directory -Force (Join-Path $nst 'docs') | Out-Null
         try {
             $pw = Join-Path $root 'packaging\windows'
-            Copy-Item $exe $nst
+            Copy-Item $exe, $gui $nst
             Copy-Item (Join-Path $pw 'mailpilot.ico'), (Join-Path $pw 'remove-user-data.ps1'), (Join-Path $pw 'path-update.ps1') $nst
             Copy-Item (Join-Path $root 'README.md'), (Join-Path $root 'LICENSE') $nst
             foreach ($d in 'USER_GUIDE.md', 'TROUBLESHOOTING.md', 'GMAIL_SETUP.md', 'PROTAGONIST_SETUP.md') {

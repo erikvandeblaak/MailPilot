@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=MailPilot
+GenericName=E-mailclient
+Comment=Your inbox. Your conversation. E-mail with a secure Claude Code / Codex connection
+Comment[nl]=Uw inbox. Uw gesprek. E-mail met een veilige koppeling voor Claude Code en Codex
+Exec=mailpilot-gui
+Icon=mailpilot
+Terminal=false
+Categories=Network;Email;
+Keywords=mail;e-mail;imap;gmail;mcp;claude;codex;
+StartupNotify=true
+StartupWMClass=mailpilot-gui

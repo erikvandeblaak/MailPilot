@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
-Name=MailPilot
-GenericName=E-mailclient
+Name=MailPilot Dashboard
+GenericName=E-mailclient (terminal)
 Comment=Your inbox. Your conversation. Terminal e-mail with a secure Claude Code / Codex connection
 Comment[nl]=Uw inbox. Uw gesprek. Terminal-e-mail met een veilige koppeling voor Claude Code en Codex
 Exec=mailpilot dashboard
