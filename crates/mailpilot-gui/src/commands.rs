@@ -25,9 +25,47 @@ pub struct AppState {
     pub svc: Option<Arc<MailService>>,
     /// Dutch reason when MailPilot could not be opened (e.g. invalid configuration).
     pub open_error: Option<String>,
+    /// When a terminal was last opened (at most one per two seconds).
+    pub last_terminal: std::sync::Mutex<Option<std::time::Instant>>,
+}
+
+/// Who made a proposal, for the label in the app. Only a human at a trusted interface counts
+/// as "you"; MCP is Claude; everything else (scripts and agent shells through the
+/// non-interactive CLI, automation, an app started from an agent) is "agent".
+pub fn provenance(i: Interface) -> &'static str {
+    match i {
+        Interface::Tui | Interface::CliInteractive | Interface::Gui => "you",
+        Interface::Mcp => "claude",
+        Interface::Cli | Interface::Automation | Interface::GuiUntrusted => "agent",
+    }
+}
+
+/// Longest text accepted for a folder id, cursor or search text from the page.
+const MAX_SHORT: usize = 512;
+
+pub(crate) fn short(s: Option<String>, what: &str) -> Result<Option<String>, String> {
+    match s {
+        Some(v) if v.chars().count() > MAX_SHORT => Err(format!("{what} is te lang.")),
+        other => Ok(other),
+    }
 }
 
 impl AppState {
+    /// The service, for actions that change something (drafts, proposals, cancelling).
+    /// Refused in limited mode: an app started from an AI agent only reads
+    /// (GUI_DESIGN § 5.2; security review phase 2a, findings 1 and 8).
+    pub(crate) fn svc_for_changes(&self) -> Result<&Arc<MailService>, String> {
+        if self.iface != Interface::Gui {
+            return Err(
+                "Niet beschikbaar in beperkte modus: deze app is gestart vanuit een AI-agent \
+                 of een omgeving waarin het venster van buitenaf bestuurbaar is. Start MailPilot \
+                 via het Startmenu."
+                    .into(),
+            );
+        }
+        self.svc()
+    }
+
     pub(crate) fn svc(&self) -> Result<&Arc<MailService>, String> {
         self.svc.as_ref().ok_or_else(|| {
             self.open_error
@@ -107,7 +145,9 @@ pub async fn list_messages(
     cursor: Option<String>,
 ) -> Result<InboxResult, String> {
     let id = account.as_deref().map(account_id).transpose()?;
-    let text = text
+    let folder = short(folder, "De map")?;
+    let cursor = short(cursor, "De positie")?;
+    let text = short(text, "De zoektekst")?
         .map(|t| t.trim().chars().take(200).collect::<String>())
         .filter(|t| !t.is_empty());
     let q = MessageQuery {
@@ -154,15 +194,7 @@ pub fn pending(state: State<'_, AppState>) -> Result<Vec<PendingItem>, String> {
         .filter_map(|a| {
             svc.action_view_for(a, state.iface).map(|view| PendingItem {
                 view,
-                // An app started from an agent counts as the agent.
-                by: if matches!(
-                    a.requested_by,
-                    Interface::Mcp | Interface::Automation | Interface::GuiUntrusted
-                ) {
-                    "claude"
-                } else {
-                    "you"
-                },
+                by: provenance(a.requested_by),
             })
         })
         .collect())
@@ -184,7 +216,11 @@ pub async fn sync(
     account: Option<String>,
 ) -> Result<Vec<SyncReport>, String> {
     let id = account.as_deref().map(account_id).transpose()?;
-    Ok(state.svc()?.sync(id.as_ref()).await)
+    state
+        .svc()?
+        .sync_for(id.as_ref(), state.iface)
+        .await
+        .map_err(nl)
 }
 
 /// Opens a new terminal window with `mailpilot approvals review`, where the human approves
@@ -198,6 +234,16 @@ pub fn open_in_terminal(state: State<'_, AppState>) -> Result<(), String> {
              'mailpilot approvals review' uit."
                 .into(),
         );
+    }
+    {
+        let mut last = state
+            .last_terminal
+            .lock()
+            .unwrap_or_else(|p| p.into_inner());
+        if last.is_some_and(|t| t.elapsed() < std::time::Duration::from_secs(2)) {
+            return Err("De terminal wordt al geopend.".into());
+        }
+        *last = Some(std::time::Instant::now());
     }
     crate::terminal::open_approvals().map_err(|e| {
         format!(
@@ -233,5 +279,37 @@ pub fn selftest_report(window: WebviewWindow, what: String, detail: String) -> R
     {
         let _ = (window, what, detail);
         Err("Niet beschikbaar.".into())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_humans_at_trusted_interfaces_count_as_you() {
+        let all = [
+            Interface::Mcp,
+            Interface::Cli,
+            Interface::CliInteractive,
+            Interface::Tui,
+            Interface::Automation,
+            Interface::Gui,
+            Interface::GuiUntrusted,
+        ];
+        for i in all {
+            let p = provenance(i);
+            assert_eq!(p == "you", i.trusted_view(), "{i:?} -> {p}");
+        }
+        assert_eq!(provenance(Interface::Mcp), "claude");
+        // Security review finding 3: an agent shell uses the non-interactive CLI.
+        assert_eq!(provenance(Interface::Cli), "agent");
+    }
+
+    #[test]
+    fn long_page_input_is_refused() {
+        assert!(short(Some("x".repeat(MAX_SHORT + 1)), "De map").is_err());
+        assert!(short(Some("INBOX".into()), "De map").is_ok());
+        assert!(short(None, "De map").is_ok());
     }
 }

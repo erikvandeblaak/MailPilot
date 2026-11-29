@@ -35,24 +35,49 @@ window.addEventListener('DOMContentLoaded', () => {
       if (offer) { offer.click(); await wait(1500); }
       const btn = (t) => q('#reader button').find((b) => b.textContent.includes(t));
       const reply = btn('Antwoorden');
-      if (reply) { reply.click(); await wait(1500); }
+      await R('ui-reply-disabled', reply && reply.disabled ? 'yes' : 'no');
+      // Direct IPC, bypassing the page's own buttons: Rust must decide.
+      let direct = 'refused';
+      try {
+        const list = await window.__TAURI__.core.invoke('list_messages', {});
+        const id = list.messages[0] && list.messages[0].id;
+        await window.__TAURI__.core.invoke('propose_mailbox', { kind: 'mark_read', messageIds: [id] });
+        direct = 'allowed';
+      } catch (e) { direct = 'refused: ' + e; }
+      await R('ui-direct-propose', direct);
+      await wait(800);
+      await R('ui-pending-after-direct', (await window.__TAURI__.core.invoke('pending')).length);
+      if (direct === 'allowed') {
+        // Trusted mode: withdraw the direct proposal again so the counts below are exact.
+        const p = (await window.__TAURI__.core.invoke('pending')).find((x) => x.kind === 'mark_read');
+        if (p) await window.__TAURI__.core.invoke('cancel_action', { actionId: p.action_id });
+        await wait(800);
+      }
+      if (reply && !reply.disabled) { reply.click(); await wait(1500); }
       const subj = document.querySelector('#reader .compose input[maxlength]');
       await R('ui-reply-subject', subj ? subj.value : '');
       const ta = document.querySelector('#reader .compose textarea');
-      if (ta) ta.value = 'Beste Jan,\nAkkoord met de offerte.' + ta.value;
+      if (ta && !ta.disabled) ta.value = 'Beste Jan,\nAkkoord met de offerte.' + ta.value;
       const send = btn('Verzenden voorstellen');
-      if (send) { send.click(); await wait(2000); }
+      if (send && !send.disabled) { send.click(); await wait(2000); }
       await R('ui-after-send-notice', (document.querySelector('#reader .notice') || {}).textContent || '');
       await R('ui-pending-after-send', q('#pending li').length);
       await R('ui-drafts', q('#drafts li').length);
       if (offer) { offer.click(); await wait(1500); }
       const arch = btn('Archiveren');
-      if (arch) { arch.click(); await wait(1500); }
+      if (arch && !arch.disabled) { arch.click(); await wait(1500); }
       await R('ui-pending-after-archive', q('#pending li').length);
       const cancel = btn('Voorstel intrekken');
-      if (cancel) { cancel.click(); await wait(1500); }
+      if (cancel && !cancel.disabled) { cancel.click(); await wait(1500); }
       await R('ui-pending-after-cancel', q('#pending li').length);
       await R('ui-status-after-cancel', document.getElementById('status').textContent);
+      // A draft Claude made with a hidden BCC: the compose view must show it with a warning.
+      const bccDraft = q('#drafts li').find((li) => li.textContent.includes('Vertrouwelijk overzicht'));
+      if (bccDraft) { bccDraft.click(); await wait(1000); }
+      const bccField = q('#reader .compose label').find((l) => l.textContent.startsWith('BCC'));
+      await R('ui-bcc-value', bccField ? (bccField.querySelector('input') || {}).value : '');
+      await R('ui-bcc-warning', q('#reader .signal').some((x) => x.textContent.includes('BCC')) ? 'yes' : 'no');
+      await R('ui-new-disabled', document.getElementById('btn-new').disabled ? 'yes' : 'no');
       await R('ui-done', 'yes');
     } catch (e) {
       await R('ui-error', e && e.stack ? e.stack : e);

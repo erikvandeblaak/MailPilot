@@ -160,5 +160,9 @@ daar onopgemerkt).
 - Fase 2a (schrijven) klaar: nieuw bericht, antwoorden, doorsturen, concepten, voorstellen voor
   verzenden/archiveren/prullenbak/ongelezen, voorstel intrekken. UI-zelftest 20/20 op Windows en
   Linux; de nagebootste server ontvangt niets zonder goedkeuring.
-- De app keurt nog niets goed (fase 2b, na onafhankelijke review) en zit nog niet in de
-  installatieprogramma's (fase 3).
+- Onafhankelijke beveiligingsreview van fase 0–2a: geen kritieke bevindingen; zes belangrijke
+  bevindingen opgelost en getest (o.a. beperkte modus echt alleen-lezen, sync per interface,
+  herkomstlabels, zichtbare BCC, ruimere omgevingscontrole, geen terugval bij "Goedkeuren in
+  terminal"). UI-zelftest: 23/23 vertrouwd en 18/18 beperkt, op Windows en Linux.
+- De app zit in beide installatieprogramma's (Windows-onderdeel, Linux-pakket mailpilot-gui) en
+  keurt nog niets goed (fase 2b).

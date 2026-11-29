@@ -20,13 +20,21 @@ pub struct DraftView {
     pub account: String,
     pub to: Vec<String>,
     pub cc: Vec<String>,
+    /// Shown and editable in the app, so a hidden recipient added elsewhere (e.g. by Claude
+    /// through MCP) can never ride along unseen (security review phase 2a, finding 4).
+    pub bcc: Vec<String>,
     pub subject: String,
     pub body: String,
+    /// True when `body` is a placeholder because the privacy profile hides the content from
+    /// this (limited) interface; such a draft can never be saved back.
+    pub body_withheld: bool,
     /// RFC 3339 UTC.
     pub updated_at: String,
 }
 
-fn draft_view(d: &mailpilot_storage::LocalDraft) -> DraftView {
+/// The draft as the app may show it. `drafts_for` already masks the body for limited
+/// interfaces; the flag tells the page so.
+fn draft_view(d: &mailpilot_storage::LocalDraft, withheld: bool) -> DraftView {
     let list = |v: &[mailpilot_core::model::MailAddress]| {
         v.iter().map(|a| a.email.clone()).collect::<Vec<_>>()
     };
@@ -35,11 +43,15 @@ fn draft_view(d: &mailpilot_storage::LocalDraft) -> DraftView {
         account: d.draft.account.to_string(),
         to: list(&d.draft.to),
         cc: list(&d.draft.cc),
+        bcc: list(&d.draft.bcc),
         subject: d.draft.subject.clone(),
         body: d.draft.body_text.clone(),
+        body_withheld: withheld,
         updated_at: d.updated_at.to_string(),
     }
 }
+
+const MAX_RECIPIENT_TEXT: usize = 4000;
 
 /// Recipients as typed: split on commas and semicolons, trimmed, empty parts dropped.
 /// Validation happens in `MailService` (`parse_recipient`).
@@ -52,6 +64,13 @@ pub fn split_recipients(s: &str) -> Vec<String> {
 }
 
 const MAX_BODY: usize = 200_000;
+
+pub fn check_recipients(to: &str, cc: &str, bcc: &str) -> Result<(), String> {
+    if [to, cc, bcc].iter().any(|s| s.len() > MAX_RECIPIENT_TEXT) {
+        return Err("Te veel ontvangers.".into());
+    }
+    Ok(())
+}
 
 pub fn check_lengths(subject: &str, body: &str) -> Result<(), String> {
     if subject.chars().count() > 998 {
@@ -76,35 +95,53 @@ pub fn mailbox_kind(s: &str) -> Result<ActionKind, String> {
 
 #[tauri::command]
 pub fn drafts(state: State<'_, AppState>) -> Result<Vec<DraftView>, String> {
-    Ok(state
-        .svc()?
+    let svc = state.svc()?;
+    Ok(svc
         .drafts_for(None, 100, state.iface)
         .map_err(nl)?
         .iter()
-        .map(draft_view)
+        .map(|d| {
+            let withheld = !state.iface.trusted_view() && !svc.ai_body_allowed(&d.draft.account);
+            draft_view(d, withheld)
+        })
         .collect())
 }
 
-/// Create (no `id`) or update a local draft. Recipients are comma-separated text.
+/// What the compose view sends. Recipients are comma-separated text.
+#[derive(Debug, serde::Deserialize)]
+pub struct DraftForm {
+    /// Empty or absent for a new draft.
+    pub id: Option<String>,
+    pub account: String,
+    pub to: String,
+    pub cc: String,
+    pub bcc: String,
+    pub subject: String,
+    pub body: String,
+}
+
+/// Create (no `id`) or update a local draft.
 #[tauri::command]
-pub fn draft_save(
-    state: State<'_, AppState>,
-    id: Option<String>,
-    account: String,
-    to: String,
-    cc: String,
-    subject: String,
-    body: String,
-) -> Result<DraftView, String> {
+pub fn draft_save(state: State<'_, AppState>, form: DraftForm) -> Result<DraftView, String> {
+    let DraftForm {
+        id,
+        account,
+        to,
+        cc,
+        bcc,
+        subject,
+        body,
+    } = form;
+    check_recipients(&to, &cc, &bcc)?;
     check_lengths(&subject, &body)?;
-    let svc = state.svc()?;
+    let svc = state.svc_for_changes()?;
     let d = match id.filter(|i| !i.trim().is_empty()) {
         Some(id) => svc.update_draft(
             id.trim(),
             mailpilot_app::service::DraftPatch {
                 to: Some(split_recipients(&to)),
                 cc: Some(split_recipients(&cc)),
-                bcc: None,
+                bcc: Some(split_recipients(&bcc)),
                 subject: Some(subject),
                 body: Some(body),
             },
@@ -115,7 +152,7 @@ pub fn draft_save(
             mailpilot_app::service::DraftInput {
                 to: split_recipients(&to),
                 cc: split_recipients(&cc),
-                bcc: vec![],
+                bcc: split_recipients(&bcc),
                 subject,
                 body,
             },
@@ -123,7 +160,7 @@ pub fn draft_save(
         ),
     }
     .map_err(nl)?;
-    Ok(draft_view(&d))
+    Ok(draft_view(&d, false))
 }
 
 /// Draft reply to a message (signature included); the user edits it before proposing.
@@ -135,11 +172,11 @@ pub async fn draft_reply(
 ) -> Result<DraftView, String> {
     let key = MessageKey::parse(message_id.trim()).map_err(nl)?;
     let d = state
-        .svc()?
+        .svc_for_changes()?
         .reply(&key, "", reply_all, state.iface)
         .await
         .map_err(nl)?;
-    Ok(draft_view(&d))
+    Ok(draft_view(&d, false))
 }
 
 /// Draft forward of a message; the user adds recipients before proposing.
@@ -150,17 +187,17 @@ pub async fn draft_forward(
 ) -> Result<DraftView, String> {
     let key = MessageKey::parse(message_id.trim()).map_err(nl)?;
     let d = state
-        .svc()?
+        .svc_for_changes()?
         .forward(&key, &[], "", state.iface)
         .await
         .map_err(nl)?;
-    Ok(draft_view(&d))
+    Ok(draft_view(&d, false))
 }
 
 /// Deletes a *local* draft (never mail at the provider).
 #[tauri::command]
 pub fn draft_delete(state: State<'_, AppState>, id: String) -> Result<(), String> {
-    let svc = state.svc()?;
+    let svc = state.svc_for_changes()?;
     let d = svc.get_draft(id.trim()).map_err(nl)?;
     if !svc.visible_to(&d.draft.account, state.iface) {
         return Err("Concept niet gevonden.".into());
@@ -172,7 +209,7 @@ pub fn draft_delete(state: State<'_, AppState>, id: String) -> Result<(), String
 #[tauri::command]
 pub fn propose_send(state: State<'_, AppState>, draft_id: String) -> Result<ActionView, String> {
     state
-        .svc()?
+        .svc_for_changes()?
         .prepare_send(draft_id.trim(), None, state.iface)
         .map_err(nl)
 }
@@ -192,7 +229,7 @@ pub fn propose_mailbox(
         .map(|i| MessageKey::parse(i.trim()).map_err(nl))
         .collect::<Result<Vec<_>, _>>()?;
     state
-        .svc()?
+        .svc_for_changes()?
         .prepare_mailbox(
             mailbox_kind(&kind)?,
             keys,
@@ -209,7 +246,10 @@ pub fn propose_mailbox(
 pub fn cancel_action(state: State<'_, AppState>, action_id: String) -> Result<(), String> {
     let id =
         uuid::Uuid::parse_str(action_id.trim()).map_err(|_| "Ongeldig voorstel.".to_owned())?;
-    state.svc()?.cancel(&id, state.iface).map_err(nl)
+    state
+        .svc_for_changes()?
+        .cancel(&id, state.iface)
+        .map_err(nl)
 }
 
 #[cfg(test)]
@@ -233,6 +273,12 @@ mod tests {
         for k in ["send", "delete", "move", "label", "restore", "", "ARCHIVE"] {
             assert!(mailbox_kind(k).is_err(), "{k}");
         }
+    }
+
+    #[test]
+    fn too_many_recipients_are_refused() {
+        assert!(check_recipients(&"a@b.example,".repeat(400), "", "").is_err());
+        assert!(check_recipients("a@b.example", "c@d.example", "").is_ok());
     }
 
     #[test]

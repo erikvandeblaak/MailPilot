@@ -1604,6 +1604,27 @@ impl MailService {
     // ------------------------------------------------------------------ sync & analysis
 
     /// Refresh the metadata cache (newest messages of Inbox and Sent).
+    /// [`MailService::sync`] for an interface: accounts the interface may not see (privacy
+    /// profile `local_only` for non-trusted interfaces) are skipped silently in a combined
+    /// sync and refused when named explicitly, so not even their id or counts are revealed.
+    pub async fn sync_for(
+        &self,
+        account: Option<&AccountId>,
+        iface: Interface,
+    ) -> Result<Vec<SyncReport>> {
+        if let Some(a) = account {
+            self.ai_gate(a, iface)?;
+            return Ok(self.sync(Some(a)).await);
+        }
+        let mut out = Vec::new();
+        for id in self.account_ids() {
+            if self.ai_gate(&id, iface).is_ok() {
+                out.extend(self.sync(Some(&id)).await);
+            }
+        }
+        Ok(out)
+    }
+
     pub async fn sync(&self, account: Option<&AccountId>) -> Vec<SyncReport> {
         let ids = match account {
             Some(a) => vec![a.clone()],

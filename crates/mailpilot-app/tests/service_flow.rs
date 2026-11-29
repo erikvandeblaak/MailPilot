@@ -824,3 +824,20 @@ async fn desktop_app_trust_follows_the_startup_decision() {
     assert!(!Interface::Gui.may_approve());
     assert!(!Interface::GuiUntrusted.may_approve());
 }
+
+/// Security review (GUI phase 2a, finding 2): a limited interface must not sync, and so not
+/// reveal, an account it may not see.
+#[tokio::test]
+async fn sync_for_skips_accounts_hidden_by_the_privacy_profile() {
+    let dir = tempfile::tempdir().unwrap_or_else(|e| panic!("{e}"));
+    let mut c = cfg(SecurityMode::Draft);
+    c.privacy.profile = PrivacyProfile::LocalOnly;
+    let (svc, _state) = testkit::service(c, dir.path());
+    assert!(ok(svc.sync_for(None, Interface::GuiUntrusted).await).is_empty());
+    assert!(
+        svc.sync_for(Some(&prot()), Interface::GuiUntrusted)
+            .await
+            .is_err()
+    );
+    assert_eq!(ok(svc.sync_for(None, Interface::Gui).await).len(), 1);
+}

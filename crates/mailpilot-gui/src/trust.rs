@@ -52,27 +52,24 @@ impl Trust {
     }
 }
 
-/// WebView2 policy overrides in the registry that change the browser executable, its
-/// arguments or its data folder. Only *detectable*: a process of the same user can set them
-/// after this check (documented in GUI_DESIGN § 5.2).
+/// WebView2 policies in the registry. Any value or sub-key under the WebView2 policy key
+/// (HKCU or HKLM) counts: besides the browser folder, arguments and data folder, the loader
+/// also reads release-channel settings that can select a different runtime. Only
+/// *detectable*: a process of the same user can set them after this check (GUI_DESIGN § 5.2).
 #[cfg(windows)]
 fn webview2_policy() -> Option<String> {
-    const BASE: &str = r"Software\Policies\Microsoft\Edge\WebView2";
-    const NAMES: &[&str] = &[
-        "AdditionalBrowserArguments",
-        "BrowserExecutableFolder",
-        "UserDataFolder",
-    ];
     use winreg::RegKey;
     use winreg::enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE};
+    const BASE: &str = r"Software\Policies\Microsoft\Edge\WebView2";
     for (hive_name, hive) in [("HKCU", HKEY_CURRENT_USER), ("HKLM", HKEY_LOCAL_MACHINE)] {
-        let root = RegKey::predef(hive);
-        for name in NAMES {
-            let path = format!(r"{BASE}\{name}");
-            if let Ok(key) = root.open_subkey(&path)
-                && key.enum_values().next().is_some()
-            {
-                return Some(format!(r"{hive_name}\{path}"));
+        if let Ok(key) = RegKey::predef(hive).open_subkey(BASE) {
+            let has_values = key.enum_values().next().is_some();
+            let sub = key.enum_keys().flatten().next();
+            if has_values || sub.is_some() {
+                return Some(match sub {
+                    Some(k) => format!(r"{hive_name}\{BASE}\{k}"),
+                    None => format!(r"{hive_name}\{BASE}"),
+                });
             }
         }
     }

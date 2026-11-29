@@ -88,6 +88,20 @@ pub fn service(home: &Path) -> Arc<MailService> {
         }
         Err(e) => eprintln!("zelftest: concept niet gemaakt: {}", e.render_nl()),
     }
+    // A draft Claude made with a hidden recipient (security review finding 4).
+    if let Err(e) = svc.create_draft(
+        &acct,
+        mailpilot_app::service::DraftInput {
+            to: vec!["jan@client.example".into()],
+            bcc: vec!["verborgen@andere-partij.example".into()],
+            subject: "Vertrouwelijk overzicht".into(),
+            body: "Zie overzicht.".into(),
+            ..Default::default()
+        },
+        Interface::Mcp,
+    ) {
+        eprintln!("zelftest: BCC-concept niet gemaakt: {}", e.render_nl());
+    }
     for tool in ["mail_inbox", "mail_read", "mail_prepare_send"] {
         svc.audit_tool_call(tool, mailpilot_storage::AuditOutcome::Ok, None);
     }
@@ -95,10 +109,10 @@ pub fn service(home: &Path) -> Arc<MailService> {
 }
 
 /// Evaluation of the UI checks.
-pub fn evaluate() -> (bool, Value) {
+pub fn evaluate(trusted: bool) -> (bool, Value) {
     let r = |what: &str| crate::selftest::report_of(crate::MAIN_WINDOW, what).unwrap_or_default();
     let activity = r("ui-activity");
-    let checks: Vec<(&str, bool, String)> = vec![
+    let mut checks: Vec<(&str, bool, String)> = vec![
         (
             "ui_completed_without_script_error",
             r("ui-done") == "yes" && r("ui-error").is_empty(),
@@ -166,54 +180,98 @@ pub fn evaluate() -> (bool, Value) {
             activity.clone(),
         ),
         (
-            "ui_reply_opens_compose_with_re_subject",
-            r("ui-reply-subject") == "Re: Offerte dakwerk",
-            r("ui-reply-subject"),
-        ),
-        (
-            "ui_send_becomes_a_proposal",
-            r("ui-pending-after-send") == "2" && r("ui-after-send-notice").contains("wachtrij"),
-            format!(
-                "{} | {}",
-                r("ui-pending-after-send"),
-                r("ui-after-send-notice")
-            ),
-        ),
-        (
-            "ui_draft_listed",
-            r("ui-drafts").parse::<u32>().unwrap_or(0) >= 1,
-            r("ui-drafts"),
-        ),
-        (
-            "ui_archive_becomes_a_proposal",
-            r("ui-pending-after-archive") == "3",
-            r("ui-pending-after-archive"),
-        ),
-        (
-            "ui_proposal_can_be_withdrawn",
-            r("ui-pending-after-cancel") == "2"
-                && r("ui-status-after-cancel").contains("ingetrokken"),
-            format!(
-                "{} | {}",
-                r("ui-pending-after-cancel"),
-                r("ui-status-after-cancel")
-            ),
-        ),
-        (
-            "ui_nothing_reached_the_server",
-            nothing_sent(),
-            sent_summary(),
-        ),
-        (
             "ui_mode_chip_shown",
             !r("ui-chip-mode").is_empty(),
             r("ui-chip-mode"),
         ),
     ];
+    let direct = r("ui-direct-propose");
+    if trusted {
+        checks.extend([
+            (
+                "ui_write_buttons_enabled",
+                r("ui-reply-disabled") == "no" && r("ui-new-disabled") == "no",
+                format!("{} {}", r("ui-reply-disabled"), r("ui-new-disabled")),
+            ),
+            (
+                "ui_direct_proposal_allowed_when_trusted",
+                direct == "allowed",
+                direct.clone(),
+            ),
+            (
+                "ui_reply_opens_compose_with_re_subject",
+                r("ui-reply-subject") == "Re: Offerte dakwerk",
+                r("ui-reply-subject"),
+            ),
+            (
+                "ui_send_becomes_a_proposal",
+                r("ui-pending-after-send") == "2" && r("ui-after-send-notice").contains("wachtrij"),
+                format!(
+                    "{} | {}",
+                    r("ui-pending-after-send"),
+                    r("ui-after-send-notice")
+                ),
+            ),
+            (
+                "ui_draft_listed",
+                r("ui-drafts").parse::<u32>().unwrap_or(0) >= 1,
+                r("ui-drafts"),
+            ),
+            (
+                "ui_archive_becomes_a_proposal",
+                r("ui-pending-after-archive") == "3",
+                r("ui-pending-after-archive"),
+            ),
+            (
+                "ui_proposal_can_be_withdrawn",
+                r("ui-pending-after-cancel") == "2"
+                    && r("ui-status-after-cancel").contains("ingetrokken"),
+                format!(
+                    "{} | {}",
+                    r("ui-pending-after-cancel"),
+                    r("ui-status-after-cancel")
+                ),
+            ),
+            (
+                "ui_hidden_bcc_shown_with_warning",
+                r("ui-bcc-value") == "verborgen@andere-partij.example"
+                    && r("ui-bcc-warning") == "yes",
+                format!("{} | {}", r("ui-bcc-value"), r("ui-bcc-warning")),
+            ),
+        ]);
+    } else {
+        checks.extend([
+            (
+                "ui_limited_write_buttons_disabled",
+                r("ui-reply-disabled") == "yes" && r("ui-new-disabled") == "yes",
+                format!("{} {}", r("ui-reply-disabled"), r("ui-new-disabled")),
+            ),
+            (
+                "ui_limited_direct_ipc_refused_by_rust",
+                direct.starts_with("refused") && direct.contains("beperkte modus"),
+                direct.clone(),
+            ),
+            (
+                "ui_limited_queue_unchanged",
+                r("ui-pending-after-direct") == "1" && r("ui-pending-after-cancel") == "1",
+                format!(
+                    "{} {}",
+                    r("ui-pending-after-direct"),
+                    r("ui-pending-after-cancel")
+                ),
+            ),
+        ]);
+    }
+    checks.push((
+        "ui_nothing_reached_the_server",
+        nothing_sent(),
+        sent_summary(),
+    ));
     let ok = checks.iter().all(|(_, p, _)| *p);
     let value = json!({
         "result": if ok { "PASS" } else { "FAIL" },
         "platform": std::env::consts::OS,
+        "trusted": trusted,
         "checks": checks.iter().map(|(n, p, d)| json!({"check": n, "pass": p, "detail": d})).collect::<Vec<_>>(),
     });
     (ok, value)
@@ -250,10 +308,10 @@ fn sent_summary() -> String {
 }
 
 /// Waits for the checks, prints the report and closes the app.
-pub fn finish_later(app: AppHandle, out_dir: PathBuf) {
+pub fn finish_later(app: AppHandle, out_dir: PathBuf, trusted: bool) {
     std::thread::spawn(move || {
         std::thread::sleep(Duration::from_secs(30));
-        let (ok, report) = evaluate();
+        let (ok, report) = evaluate(trusted);
         let text = serde_json::to_string_pretty(&report).unwrap_or_default();
         println!("{text}");
         let _ = std::fs::create_dir_all(&out_dir);

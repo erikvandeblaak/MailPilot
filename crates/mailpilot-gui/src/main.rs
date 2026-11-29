@@ -28,6 +28,8 @@ pub const APPROVAL_WINDOW: &str = "approval";
 fn main() -> ExitCode {
     // Decided before any webview exists; never changed afterwards (GUI_DESIGN § 5.2).
     let trust = trust::Trust::evaluate();
+    #[cfg(feature = "selftest")]
+    let trusted_at_start = trust.trusted;
 
     let selftest = std::env::args().any(|a| a == "--selftest");
     let selftest_ui = std::env::args().any(|a| a == "--selftest-ui");
@@ -81,29 +83,49 @@ fn main() -> ExitCode {
             iface,
             svc,
             open_error,
+            last_terminal: std::sync::Mutex::new(None),
         })
         .register_uri_scheme_protocol("mailview", |_ctx, request| mailview::handle(&request))
-        .invoke_handler(tauri::generate_handler![
-            commands::app_status,
-            commands::accounts,
-            commands::folders,
-            commands::list_messages,
-            commands::read_message,
-            commands::pending,
-            commands::claude_activity,
-            commands::sync,
-            commands::open_in_terminal,
-            drafts::drafts,
-            drafts::draft_save,
-            drafts::draft_reply,
-            drafts::draft_forward,
-            drafts::draft_delete,
-            drafts::propose_send,
-            drafts::propose_mailbox,
-            drafts::cancel_action,
-            commands::approval_probe,
-            commands::selftest_report
-        ])
+        .invoke_handler({
+            type Handler = dyn Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Sync;
+            let handler: Box<Handler> = Box::new(tauri::generate_handler![
+                commands::app_status,
+                commands::accounts,
+                commands::folders,
+                commands::list_messages,
+                commands::read_message,
+                commands::pending,
+                commands::claude_activity,
+                commands::sync,
+                commands::open_in_terminal,
+                drafts::drafts,
+                drafts::draft_save,
+                drafts::draft_reply,
+                drafts::draft_forward,
+                drafts::draft_delete,
+                drafts::propose_send,
+                drafts::propose_mailbox,
+                drafts::cancel_action,
+                commands::approval_probe,
+                commands::selftest_report
+            ]);
+            // Every IPC call must come from the app's own page, never from a `mailview`
+            // document (e-mail content) or anything else (security review phase 2a, finding 9).
+            move |invoke: tauri::ipc::Invoke<tauri::Wry>| {
+                let from_app = invoke
+                    .message
+                    .webview_ref()
+                    .url()
+                    .is_ok_and(|u| nav::is_app_page(&u));
+                if !from_app {
+                    invoke
+                        .resolver
+                        .reject("Geweigerd: dit verzoek komt niet van de MailPilot-app.");
+                    return true;
+                }
+                handler(invoke)
+            }
+        })
         .setup(move |app| {
             let page = if selftest {
                 "selftest.html"
@@ -127,7 +149,11 @@ fn main() -> ExitCode {
             }
             #[cfg(feature = "selftest")]
             if selftest_ui {
-                selftest_ui::finish_later(app.handle().clone(), webview_dir.clone());
+                selftest_ui::finish_later(
+                    app.handle().clone(),
+                    webview_dir.clone(),
+                    trusted_at_start,
+                );
             }
             #[cfg(feature = "selftest")]
             if selftest {

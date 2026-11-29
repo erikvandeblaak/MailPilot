@@ -10,6 +10,10 @@
 /// Environment variables that indicate the process runs inside an AI agent's tool call.
 /// Verified for Claude Code (`CLAUDECODE`, `AI_AGENT`, `CLAUDE_CODE_SESSION_ID`); any
 /// `CODEX_*` variable (except the user setting `CODEX_HOME`) is treated the same.
+///
+/// Deliberately an explicit list, not every `CLAUDE_CODE_*`: users keep Claude Code settings
+/// such as `CLAUDE_CODE_GIT_BASH_PATH` permanently in their environment, and those must not
+/// block the user's own terminal.
 pub const AGENT_ENV: &[&str] = &[
     "CLAUDECODE",
     "AI_AGENT",
@@ -18,17 +22,29 @@ pub const AGENT_ENV: &[&str] = &[
 ];
 
 /// Variables that make a system webview controllable or inspectable from outside the app:
-/// remote debugging / extra browser arguments, a replaced browser or data folder (WebView2),
-/// WebDriver automation (Tauri/wry), the WebKit inspector, and GTK module injection.
+/// WebDriver automation (Tauri/wry), the WebKit inspector and injected bundles, GTK/GIO module
+/// loading, and dynamic-linker injection. None of them is needed for normal use.
 pub const WEBVIEW_CONTROL_ENV: &[&str] = &[
     "TAURI_WEBVIEW_AUTOMATION",
     "WEBKIT_INSPECTOR_SERVER",
     "WEBKIT_INSPECTOR_HTTP_SERVER",
     "WEBKIT_INSPECTOR_PIPE",
+    "WEBKIT_INJECTED_BUNDLE_PATH",
     "GTK_DEBUG",
-    "GTK_MODULES",
+    "GTK_PATH",
+    "GTK_IM_MODULE_FILE",
+    "GTK_EXE_PREFIX",
     "LD_PRELOAD",
+    "LD_LIBRARY_PATH",
+    "LD_AUDIT",
 ];
+
+/// Families matched by pattern (upper case): every `GTK*_MODULES` (`GTK_MODULES`,
+/// `GTK3_MODULES`, …) and every `GIO_*MODULE*` (`GIO_EXTRA_MODULES`, `GIO_MODULE_DIR`, …).
+fn webview_control_family(up: &str) -> bool {
+    (up.starts_with("GTK") && up.ends_with("_MODULES"))
+        || (up.starts_with("GIO_") && up.contains("MODULE"))
+}
 
 /// Prefix of the WebView2 environment overrides (`WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`,
 /// `WEBVIEW2_BROWSER_EXECUTABLE_FOLDER`, `WEBVIEW2_USER_DATA_FOLDER`, …). All of them are
@@ -64,7 +80,9 @@ pub fn agent_marker(names: impl IntoIterator<Item = String>) -> Option<String> {
 /// Pure check, see [`agent_marker`].
 pub fn webview_marker(names: impl IntoIterator<Item = String>) -> Option<String> {
     names.into_iter().find(|n| {
-        n.to_ascii_uppercase().starts_with(WEBVIEW2_ENV_PREFIX)
+        let up = n.to_ascii_uppercase();
+        up.starts_with(WEBVIEW2_ENV_PREFIX)
+            || webview_control_family(&up)
             || WEBVIEW_CONTROL_ENV.iter().any(|k| same_name(n, k))
     })
 }
@@ -118,6 +136,31 @@ mod tests {
         assert_eq!(
             webview_marker(v(&["WEBVIEW2_USER_DATA_FOLDER"])).as_deref(),
             Some("WEBVIEW2_USER_DATA_FOLDER")
+        );
+    }
+
+    #[test]
+    fn module_families_are_detected() {
+        for k in [
+            "GTK3_MODULES",
+            "GTK_MODULES",
+            "GTK4_MODULES",
+            "GIO_EXTRA_MODULES",
+            "GIO_MODULE_DIR",
+            "WEBKIT_INJECTED_BUNDLE_PATH",
+            "LD_AUDIT",
+            "LD_LIBRARY_PATH",
+        ] {
+            assert_eq!(webview_marker(v(&[k])).as_deref(), Some(k), "{k}");
+        }
+    }
+
+    #[test]
+    fn claude_code_user_settings_do_not_count_as_agent() {
+        // Persistent user configuration, not a tool-call environment.
+        assert_eq!(
+            agent_marker(v(&["CLAUDE_CODE_GIT_BASH_PATH", "CLAUDE_CODE_USE_BEDROCK"])),
+            None
         );
     }
 

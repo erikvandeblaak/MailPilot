@@ -62,14 +62,22 @@ pub fn tool_phrase(tool: &str) -> String {
     format!("Claude {p}")
 }
 
-/// Turns audit entries (newest first) into activity items. Only MCP events; `mcp.list` and
-/// `mcp.read` are covered by the tool-call entry of the same request and are skipped.
+/// Turns audit entries (newest first) into activity items: everything not done by a human at
+/// a trusted interface. MCP is named "Claude"; scripts and agent shells (non-interactive CLI),
+/// automation and an app started from an agent are "Een script of AI-agent" (security review
+/// phase 2a, finding 3). `mcp.list` and `mcp.read` are covered by the tool-call entry of the
+/// same request and are skipped.
 pub fn from_audit(entries: &[AuditEntry]) -> Vec<ActivityItem> {
     entries
         .iter()
-        .filter(|e| e.event.interface == Interface::Mcp)
+        .filter(|e| !e.event.interface.trusted_view())
         .filter_map(|e| {
             let ev = &e.event;
+            let who = if ev.interface == Interface::Mcp {
+                "Claude"
+            } else {
+                "Een script of AI-agent"
+            };
             let text = match ev.event.as_str() {
                 "mcp.tool_call" => {
                     let tool = ev.detail.as_deref().unwrap_or_default();
@@ -82,13 +90,19 @@ pub fn from_audit(entries: &[AuditEntry]) -> Vec<ActivityItem> {
                     t
                 }
                 "action.prepared" => {
-                    "Claude maakte een voorstel dat op uw goedkeuring wacht".to_owned()
+                    format!("{who} maakte een voorstel dat op uw goedkeuring wacht")
                 }
-                "action.cancelled" => "Claude trok een voorstel in".to_owned(),
-                "policy.denied" => "Het beleid weigerde een verzoek van Claude".to_owned(),
-                "privacy.denied" => {
-                    "Het privacyprofiel hield gegevens voor Claude achter".to_owned()
+                "action.cancelled" => format!("{who} trok een voorstel in"),
+                "draft.created" | "draft.reply" | "draft.forward" | "draft.updated" => {
+                    format!("{who} schreef of wijzigde een concept")
                 }
+                "policy.denied" => {
+                    format!("Het beleid weigerde een verzoek van {}", who.to_lowercase())
+                }
+                "privacy.denied" => format!(
+                    "Het privacyprofiel hield gegevens achter voor {}",
+                    who.to_lowercase()
+                ),
                 _ => return None,
             };
             Some(ActivityItem {
@@ -182,14 +196,31 @@ mod tests {
     }
 
     #[test]
-    fn only_mcp_events_are_shown() {
+    fn human_actions_are_not_shown() {
         let items = from_audit(&[
             entry(3, "mcp.tool_call", Interface::Mcp, Some("mail_read")),
             entry(2, "action.prepared", Interface::Tui, None),
+            entry(4, "action.prepared", Interface::Gui, None),
             entry(1, "mcp.read", Interface::Mcp, Some("bericht gelezen")),
         ]);
         assert_eq!(items.len(), 1);
         assert_eq!(items[0].text, "Claude las een bericht");
+    }
+
+    #[test]
+    fn agent_shells_and_scripts_are_shown_and_named_as_such() {
+        for i in [
+            Interface::Cli,
+            Interface::Automation,
+            Interface::GuiUntrusted,
+        ] {
+            let items = from_audit(&[entry(9, "action.prepared", i, None)]);
+            assert_eq!(
+                items[0].text,
+                "Een script of AI-agent maakte een voorstel dat op uw goedkeuring wacht",
+                "{i:?}"
+            );
+        }
     }
 
     #[test]

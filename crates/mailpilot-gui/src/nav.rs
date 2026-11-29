@@ -22,6 +22,18 @@ pub fn allowed(url: &Url) -> bool {
     }
 }
 
+/// True only for the app's own pages (`tauri://localhost` or `http://tauri.localhost`), not
+/// for `mailview` documents: IPC is accepted from these pages only.
+pub fn is_app_page(url: &Url) -> bool {
+    let host = url.host_str().unwrap_or_default();
+    url.port().is_none()
+        && match url.scheme() {
+            "tauri" => host == "localhost",
+            "http" => host == "tauri.localhost",
+            _ => false,
+        }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -38,6 +50,21 @@ mod tests {
         assert!(allowed(&u(
             "http://mailview.localhost/selftest%2Fsandboxed"
         )));
+    }
+
+    #[test]
+    fn only_app_pages_may_use_ipc() {
+        assert!(is_app_page(&u("tauri://localhost/index.html")));
+        assert!(is_app_page(&u("http://tauri.localhost/index.html")));
+        for s in [
+            "mailview://localhost/x",
+            "http://mailview.localhost/x",
+            "https://tauri.localhost/",
+            "http://tauri.localhost:1/",
+            "https://example.com/",
+        ] {
+            assert!(!is_app_page(&u(s)), "{s}");
+        }
     }
 
     #[test]

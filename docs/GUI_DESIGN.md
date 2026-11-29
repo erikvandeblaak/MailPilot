@@ -134,14 +134,17 @@ Nieuwe crate: `crates/mailpilot-gui` (binary `mailpilot-gui`), vanaf fase 0.
   opslaglaag blijft `may_approve()` controleren.
 
 **`Gui` alleen als alles schoon is (T3, T9).** In alle andere gevallen wordt het `GuiUntrusted`:
-alleen-lezen, het privacyprofiel geldt, met een rode balk *"Beperkte modus: …"* die de reden noemt.
+**alleen-lezen**. Rust weigert concepten, voorstellen en intrekken. Het privacyprofiel geldt, en een
+rode balk *"Beperkte modus: …"* noemt de reden.
 
 | Controle | Gevolg bij treffer |
 |---|---|
-| Agent-variabelen, dezelfde lijst als `require_human` (`CLAUDECODE`, `AI_AGENT`, `CLAUDE_CODE_*`, `CODEX_*` behalve `CODEX_HOME`); de lijst wordt een gedeelde functie in `mailpilot-app` | beperkt |
-| Webview-besturing: `WEBVIEW2_*` (o.a. `ADDITIONAL_BROWSER_ARGUMENTS`, `BROWSER_EXECUTABLE_FOLDER`, `USER_DATA_FOLDER`), `TAURI_WEBVIEW_AUTOMATION`, `WEBKIT_INSPECTOR_SERVER`, `WEBKIT_INSPECTOR_HTTP_SERVER`, `GTK_DEBUG`, `GTK_MODULES`, `LD_PRELOAD` | beperkt |
-| WebView2-beleidssleutels onder `HKCU\Software\Policies\Microsoft\Edge\WebView2` (en HKLM) | beperkt. Dit is alleen **detecteerbaar**, niet te voorkomen: een proces van dezelfde gebruiker kan de sleutel ook ná de controle zetten |
-| Ouderproces-heuristiek: een voorouderproces heet `claude`, `codex` of `node` met een agentpad | beperkt. **Heuristiek, geen grens** |
+| Agent-variabelen, dezelfde lijst als `require_human` (`CLAUDECODE`, `AI_AGENT`, `CLAUDE_CODE_SESSION_ID`, `CLAUDE_CODE_ENTRYPOINT`, `CODEX_*` behalve `CODEX_HOME`), gedeeld in `mailpilot-app::environment`. Bewust een vaste lijst en niet elke `CLAUDE_CODE_*`: gebruikers hebben instellingen als `CLAUDE_CODE_GIT_BASH_PATH` vast in hun omgeving staan, en die mogen hun eigen terminal niet blokkeren | beperkt |
+| Webview-besturing: alle `WEBVIEW2_*`, `TAURI_WEBVIEW_AUTOMATION`, `WEBKIT_INSPECTOR_*`, `WEBKIT_INJECTED_BUNDLE_PATH`, de families `GTK*_MODULES` en `GIO_*MODULE*`, `GTK_PATH`, `GTK_DEBUG`, `GTK_IM_MODULE_FILE`, `LD_PRELOAD`, `LD_LIBRARY_PATH`, `LD_AUDIT` | beperkt |
+| **Elke** waarde of subsleutel onder `HKCU\Software\Policies\Microsoft\Edge\WebView2` (en HKLM). Ook kanaalinstellingen kunnen een andere runtime kiezen | beperkt. Dit is alleen **detecteerbaar**, niet te voorkomen: een proces van dezelfde gebruiker kan de sleutel ook ná de controle zetten |
+
+Een eerder voorgestelde ouderproces-heuristiek is **niet gebouwd**. Een agent omzeilt die met één
+schone start, en hij zou alleen schijnzekerheid geven. Het restrisico staat in § 5.9.
 
 ### 5.3 E-mailinhoud: nooit in de app-pagina (T1, T2, T4, T7)
 
@@ -561,6 +564,45 @@ De beveiligingszelftest van fase 0 slaagt nog steeds op beide systemen.
   vergelijken-en-vervangen gebruikt.
 
 Beide volgen samen met het goedkeuringsvenster (fase 2b).
+
+## 10d. Onafhankelijke beveiligingsreview fase 0–2a (2026-11-29)
+
+**Geen kritieke bevindingen:**
+
+- nergens kan `Gui` of `GuiUntrusted` goedkeuren, uitvoeren, afwijzen of instellingen wijzigen
+  (gecontroleerd en gereproduceerd);
+- er is geen HTML-injectie;
+- vertrouwen komt nooit uit de pagina;
+- de zelftestcode zit niet in de release.
+
+Zes belangrijke bevindingen, alle opgelost en getest:
+
+| # | Bevinding | Oplossing |
+|---|---|---|
+| 1 | In beperkte modus lekte berichttekst via antwoord- en doorstuurconcepten (`metadata_only`) | Beperkte modus is nu echt alleen-lezen. Rust weigert alle concepten, voorstellen en intrekken (`svc_for_changes`). Een gemaskeerde concepttekst is gemarkeerd (`body_withheld`) en kan niet worden teruggeschreven. UI-test: een directe IPC-aanroep in beperkte modus wordt geweigerd |
+| 2 | Synchroniseren negeerde het privacyprofiel | `MailService::sync_for(account, iface)` slaat verborgen accounts over en weigert ze bij naam (test) |
+| 3 | Voorstellen van een agent-shell (`Cli`) kregen het label "u" | `provenance()`: alleen `Tui`, `CliInteractive` en `Gui` zijn "u", MCP is "Claude", de rest is "Agent". Test over alle varianten. Het activiteitenpaneel toont ook scripts en agents |
+| 4 | Een verborgen BCC uit een Claude-concept kon als "uw" mail meegaan | De schrijfweergave toont BCC (bewerkbaar), met een waarschuwing als er een BCC is. UI-test met een Claude-concept met BCC |
+| 5 | De omgevingscontrole was onvolledig | Families (`GTK*_MODULES`, `GIO_*MODULE*`), `LD_*`, `WEBKIT_INJECTED_BUNDLE_PATH` en de hele WebView2-beleidssleutel. Tests, ook op valse positieven |
+| 6 | "Goedkeuren in terminal" kon een geplant programma starten (opzoeken in cwd of PATH) | Alleen `mailpilot(.exe)` naast de app, met het volledige pad. `cmd.exe` via `%SystemRoot%`, `x-terminal-emulator` via `/usr/bin`. Geen terugval |
+
+**Kleinere punten:**
+
+- **Opgelost:**
+  - elke IPC-aanroep moet van de eigen app-pagina komen, gecontroleerd in Rust (`nav::is_app_page`);
+    een `mailview`-document krijgt nooit commando's (9);
+  - live bijwerken ververst minstens elke 10 s, voor het geval Windows een wijziging laat meldt (10);
+  - lengtegrenzen voor map, positie, zoektekst en ontvangers;
+  - "Goedkeuren in terminal" opent hooguit één terminal per 2 s.
+- **Bewust zo gelaten:**
+  - de zelftestpagina's staan in `ui/` (7). Zonder de feature `selftest` zijn ze werkloos: de
+    commando's weigeren en `mailview` geeft 404. Ze verplaatsen vraagt een tweede frontendmap;
+  - `core:event:allow-listen` laat een pagina het sleep-event met bestandspaden zien (11). De app
+    gebruikt dat niet, en een gecompromitteerde pagina kan met paden niets zonder bestandsrechten.
+
+Volgens de review mag fase 2b doorgaan nu bevindingen 1–6 zijn opgelost. Voorwaarde: een test dat
+het `approval`-venster alleen vanuit Rust ontstaat, en dat `approve` het vensterlabel en de
+pagina-URL controleert.
 
 ## 11. Wat verandert in bestaande documenten en regels
 
