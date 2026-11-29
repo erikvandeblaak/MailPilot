@@ -4,45 +4,91 @@ MailPilot 0.1.0 is nog niet gepubliceerd. U kunt het installatieprogramma zelf m
 (`scripts\windows\package.ps1`, vraagt NSIS) of de workflow *Release* op GitHub laten bouwen; beide
 leveren niet-ondertekende bestanden. Daarnaast kunt u MailPilot vanuit de broncode bouwen (zie hieronder).
 
-## Wat u nodig hebt
-
-| Onderdeel | Waarom |
-|---|---|
-| Windows 11 | het platform waarop MailPilot wordt ontwikkeld |
-| Git | om de broncode op te halen |
-| Rust (stable, via [rustup](https://rustup.rs)) | de workspace vraagt minimaal Rust 1.89; `rust-toolchain.toml` kiest het kanaal `stable` |
-| Microsoft C++ Build Tools (MSVC) | Rust op Windows heeft de MSVC-linker nodig, en twee afhankelijkheden (de ingebouwde SQLite en de cryptobibliotheek `ring`) compileren C-code |
-| Windows Credential Manager | staat standaard aan; MailPilot bewaart hier uw wachtwoorden |
-| Een terminal | Windows Terminal met PowerShell wordt aanbevolen |
-
-Optioneel: Claude Code en/of Codex, als u MailPilot met een AI-assistent wilt gebruiken.
-
 ## Installatieprogramma (aanbevolen)
 
 `mailpilot-<versie>-setup.exe` installeert MailPilot **alleen voor uw Windows-account**; er zijn
-geen beheerdersrechten nodig.
+geen beheerdersrechten, geen Rust en geen andere software nodig. U maakt het bestand met
+`pwsh scripts\windows\package.ps1` (vraagt NSIS 3; het staat daarna in `dist\`) of haalt het uit de
+workflow *Release* op GitHub.
+
+### Stap 1: het installatieprogramma starten
+
+Dubbelklik op `mailpilot-<versie>-setup.exe`. Het installatieprogramma is **niet digitaal
+ondertekend**. Windows SmartScreen kan daarom "Windows heeft uw pc beveiligd" tonen: klik
+**Meer info** → **Toch uitvoeren**. Controleer het bestand desgewenst eerst:
+
+```powershell
+Get-FileHash mailpilot-<versie>-setup.exe   # vergelijk met SHA256SUMS.txt
+```
+
+### Stap 2: onderdelen kiezen
 
 | Onderdeel | Standaard | Wat het doet |
 |---|---|---|
 | MailPilot | altijd | Programma in `%LOCALAPPDATA%\Programs\MailPilot`, Startmenu-map *MailPilot* (Dashboard, Setup, Doctor, Handleiding), vermelding onder *Instellingen > Apps* |
-| Toevoegen aan PATH | aan | Voegt de installatiemap toe aan uw **gebruikers**-PATH, zodat `mailpilot` in elke nieuwe terminal werkt (nodig voor `mailpilot install claude/codex`) |
+| Toevoegen aan PATH | aan | Voegt de installatiemap toe aan uw **gebruikers**-PATH, zodat `mailpilot` in elke nieuwe terminal werkt. **Laat dit aan staan**: `mailpilot install claude/codex` heeft het nodig |
 | Snelkoppeling op het bureaublad | uit | Snelkoppeling naar het dashboard |
 
-Na de installatie: open een **nieuwe** terminal en voer `mailpilot setup` uit.
+Klik daarna op **Installeren**.
 
-Stil installeren (bijv. voor beheer): `mailpilot-<versie>-setup.exe /S` — met `/NOPATH` blijft het
-PATH ongewijzigd, met `/D=<map>` (als laatste argument) kiest u een andere map.
+### Stap 3: eerste keer instellen
 
-**Verwijderen** via *Instellingen > Apps > MailPilot* of het Startmenu. Het programma, de
-snelkoppelingen en de PATH-vermelding worden verwijderd. Uw configuratie, lokale database en de
-wachtwoorden in Windows Referentiebeheer blijven **bewaard**, tenzij u in het verwijderprogramma
-expliciet *"Ook mijn MailPilot-gegevens en opgeslagen wachtwoorden verwijderen"* aanvinkt. Een
-stille verwijdering (`uninstall.exe /S`) verwijdert nooit gegevens. Uw e-mail bij de provider wordt
-nooit aangeraakt.
+Open een **nieuwe** terminal (een terminal die al open stond, ziet het nieuwe PATH nog niet) en
+voer uit:
 
-Het installatieprogramma is **niet digitaal ondertekend**; Windows SmartScreen kan daarom een
-waarschuwing tonen ("Meer info" > "Toch uitvoeren"). Controleer de download met
-`SHA256SUMS.txt` (`Get-FileHash mailpilot-<versie>-setup.exe`).
+```powershell
+mailpilot version
+mailpilot doctor
+mailpilot setup
+```
+
+De wizard vraagt de servernaam, uw e-mailadres en uw wachtwoord (zie
+[PROTAGONIST_SETUP.md](PROTAGONIST_SETUP.md)). Het wachtwoord gaat rechtstreeks naar Windows
+Referentiebeheer, nooit naar een bestand. Typ uw wachtwoord nooit in een chat met een AI-assistent.
+
+### Stap 4: koppelen aan Claude Code en/of Codex
+
+In dezelfde terminal (dit kan ook als stap in de wizard):
+
+```powershell
+mailpilot install claude
+mailpilot install codex
+```
+
+Start Claude Code of Codex daarna opnieuw; MailPilot verschijnt daar als MCP-server.
+
+### Stap 5: dagelijks gebruik
+
+- **Dashboard:** `mailpilot dashboard`, of Startmenu → MailPilot → *MailPilot Dashboard*.
+- **Goedkeuren:** wat de AI-assistent voorbereidt, is alleen een voorstel. U keurt het zelf goed in
+  een eigen terminal met `mailpilot approvals review` (of in het dashboard) en de getoonde code van
+  4 letters. Zonder die stap wordt niets verzonden.
+- **Handleiding:** Startmenu → MailPilot → *Handleiding* (opent in Kladblok).
+
+### Bijwerken
+
+Sluit eerst Claude Code en Codex (of verbreek daar de MCP-verbinding): Windows kan `mailpilot.exe`
+niet overschrijven zolang het als MCP-server draait. Voer daarna het nieuwe installatieprogramma uit;
+het gebruikt dezelfde map en laat uw gegevens staan.
+
+### Verwijderen
+
+1. Verwijder eerst de koppelingen: `mailpilot uninstall claude` en `mailpilot uninstall codex`
+   (het verwijderscherm herinnert u hieraan).
+2. Verwijder MailPilot via *Instellingen > Apps > MailPilot > Verwijderen*.
+
+Het programma, de snelkoppelingen en de PATH-vermelding worden verwijderd. Uw configuratie, lokale
+database en de wachtwoorden in Windows Referentiebeheer blijven **bewaard**, tenzij u in het
+verwijderprogramma expliciet *"Ook mijn MailPilot-gegevens en opgeslagen wachtwoorden verwijderen"*
+aanvinkt. Uw e-mail bij de provider wordt nooit aangeraakt.
+
+### Stil installeren en verwijderen (beheer)
+
+`mailpilot-<versie>-setup.exe /S`: met `/NOPATH` blijft het PATH ongewijzigd, met `/D=<map>` (als
+laatste argument) kiest u een andere map. Een stille verwijdering (`uninstall.exe /S`) verwijdert
+nooit gegevens.
+
+### Wat getest is
 
 Getest (2026-11-29, Windows 11): installeren met en zonder PATH, opnieuw installeren over een
 bestaande installatie (geen dubbele PATH-vermelding), een installatiemap met spaties en haakjes,
@@ -65,6 +111,22 @@ pwsh scripts\windows\install.ps1
 
 Lees een script altijd door voordat u het uitvoert. U kunt in plaats daarvan ook de stappen
 hieronder volgen.
+
+## Wat u nodig hebt om zelf te bouwen
+
+Voor het installatieprogramma hebt u alleen Windows 11 en een terminal nodig. Om MailPilot of het
+installatieprogramma zelf te bouwen:
+
+| Onderdeel | Waarom |
+|---|---|
+| Windows 11 | het platform waarop MailPilot wordt ontwikkeld |
+| Git | om de broncode op te halen |
+| Rust (stable, via [rustup](https://rustup.rs)) | de workspace vraagt minimaal Rust 1.89; `rust-toolchain.toml` kiest het kanaal `stable` |
+| Microsoft C++ Build Tools (MSVC) | Rust op Windows heeft de MSVC-linker nodig, en twee afhankelijkheden (de ingebouwde SQLite en de cryptobibliotheek `ring`) compileren C-code |
+| Windows Credential Manager | staat standaard aan; MailPilot bewaart hier uw wachtwoorden |
+| Een terminal | Windows Terminal met PowerShell wordt aanbevolen |
+
+Optioneel: Claude Code en/of Codex, als u MailPilot met een AI-assistent wilt gebruiken.
 
 ## Bouwen vanuit de broncode
 
@@ -113,7 +175,7 @@ hieronder volgen.
    mailpilot doctor
    ```
 
-## Eerste keer instellen
+## Eerste keer instellen (zelf gebouwd)
 
 ```powershell
 mailpilot setup
@@ -147,7 +209,7 @@ mailpilot doctor
 Als `MAILPILOT_HOME` is ingesteld wanneer u `mailpilot install claude` of `mailpilot install codex`
 uitvoert, wordt die variabele ook aan de koppeling meegegeven.
 
-## Bijwerken
+## Bijwerken (zelf gebouwd)
 
 ```powershell
 git pull
@@ -159,7 +221,7 @@ Sluit eerst Claude Code en Codex, of verbreek daar de MCP-verbinding: Windows ka
 draait niet overschrijven. De database wordt bij de eerstvolgende start zo nodig automatisch
 bijgewerkt naar een nieuwere indeling.
 
-## Verwijderen
+## Verwijderen (zelf gebouwd)
 
 1. Verwijder de koppelingen: `mailpilot uninstall claude` en `mailpilot uninstall codex`.
 2. Verwijder elk account: `mailpilot accounts remove <account>`. Dat wist ook de wachtwoorden uit
