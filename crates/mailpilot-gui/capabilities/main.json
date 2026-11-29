@@ -1,0 +1,6 @@
+{
+  "identifier": "main",
+  "description": "Hoofdvenster: lezen en overzicht. Geen core:window/core:webview-rechten, geen goedkeuren.",
+  "windows": ["main"],
+  "permissions": ["core:event:allow-listen", "allow-app-status", "allow-selftest-report"]
+}

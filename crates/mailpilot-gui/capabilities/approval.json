@@ -1,0 +1,6 @@
+{
+  "identifier": "approval",
+  "description": "Goedkeuringsvenster: alleen de goedkeuringscommando's, geen core-rechten.",
+  "windows": ["approval"],
+  "permissions": ["allow-approval-probe"]
+}

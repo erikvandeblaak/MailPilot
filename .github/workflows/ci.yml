@@ -35,10 +35,19 @@ jobs:
           toolchain: stable
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      # The desktop app (crates/mailpilot-gui, Tauri) needs WebKitGTK 4.1 to build on Linux.
+      # Windows uses WebView2, which is part of the runner image.
+      - name: Linux build dependencies for the desktop app
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev librsvg2-dev
       - name: Format
         run: cargo fmt --all -- --check
       - name: Clippy
-        run: cargo clippy --workspace --all-targets -- -D warnings
+        run: |
+          cargo clippy --workspace --all-targets -- -D warnings
+          cargo clippy -p mailpilot-gui --all-targets --features selftest -- -D warnings
       - name: Tests
         run: cargo test --workspace --no-fail-fast
         env:

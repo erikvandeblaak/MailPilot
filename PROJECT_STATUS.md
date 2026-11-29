@@ -144,3 +144,14 @@ daar onopgemerkt).
   niet geautomatiseerd getest; installer niet ondertekend (SmartScreen-waarschuwing mogelijk).
 - Linux: `mailpilot_<versie>_amd64.deb` (Linux Mint 22+, libc6 ≥ 2.39). Getest met dpkg in een
   aparte root in WSL (installeren, binary, MCP, verwijderen). Niet getest op een echte Mint-desktop.
+
+## Grafische app (MailPilot Desktop), 2026-11-29
+
+- Ontwerp: `docs/GUI_DESIGN.md` en ADR 0008 (Tauri 2.13; gefaseerd; versie 2 na onafhankelijke review).
+- Fase 0 (spike) klaar: crate `mailpilot-gui` met navigatieslot, strikte CSP, `mailview`-schema met
+  sandbox-CSP-header, capabilities per venster, omgevingscontrole (agent/WebView2/WebKit/GTK) en
+  een zelftest. Alle 14 metingen geslaagd op Windows 11 (WebView2 158) en WSL Ubuntu 24.04 (WebKitGTK
+  2.52 via WSLg). Niet gemeten op een echte Mint-desktop.
+- Gedeelde code: bevestigingscode in `mailpilot-core::approval`, agentdetectie in
+  `mailpilot-app::environment`.
+- De app keurt nog niets goed en leest nog geen mail; volgende stap is fase 1 (lees-app).

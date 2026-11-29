@@ -5,26 +5,10 @@ use mailpilot_core::{MailPilotError, Result};
 use secrecy::SecretString;
 use std::io::{IsTerminal, Write};
 
-/// Environment variables that indicate the process runs inside an AI agent's tool call.
-/// Verified for Claude Code (`CLAUDECODE`, `AI_AGENT`, `CLAUDE_CODE_SESSION_ID`); any
-/// `CODEX_*` variable (except the user setting `CODEX_HOME`) is treated the same. This is a defence-in-depth heuristic, not a
-/// security boundary (see docs/SECURITY_ARCHITECTURE.md).
-const AGENT_ENV: &[&str] = &[
-    "CLAUDECODE",
-    "AI_AGENT",
-    "CLAUDE_CODE_SESSION_ID",
-    "CLAUDE_CODE_ENTRYPOINT",
-];
-
+/// Name of the AI-agent marker in the environment, if any (shared with the desktop app; see
+/// `mailpilot_app::environment`). A defence-in-depth heuristic, not a security boundary.
 pub fn agent_environment() -> Option<String> {
-    for k in AGENT_ENV {
-        if std::env::var_os(k).is_some() {
-            return Some((*k).to_owned());
-        }
-    }
-    std::env::vars_os()
-        .map(|(k, _)| k.to_string_lossy().into_owned())
-        .find(|k| k.starts_with("CODEX_") && k != "CODEX_HOME")
+    mailpilot_app::environment::agent_environment()
 }
 
 pub fn interactive() -> bool {

@@ -7,6 +7,7 @@
 pub mod analysis;
 pub mod config;
 pub mod credentials;
+pub mod environment;
 pub mod factory;
 pub mod paths;
 pub mod service;

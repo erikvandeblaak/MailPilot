@@ -419,12 +419,65 @@ alleen-lezen, het privacyprofiel geldt, met een rode balk *"Beperkte modus: …"
 
 | Fase | Inhoud | Klaar als |
 |---|---|---|
-| **0 — spike** | Kale app op Windows en Mint. Bewijzen: (a) capabilities per venster en de drielijstentest; (b) sandbox-frame via `mailview` zonder IPC en zonder script; (c) CSP met nonces werkt met `withGlobalTauri` zonder bundler; (d) de omgevingscontroles; (e) `incognito` en `data_directory`; (f) navigatieslot | Elk punt aangetoond met een test of een gedocumenteerde meting, op beide systemen |
+| **0 — spike** ✓ | Kale app op Windows en Mint. Bewijzen: (a) capabilities per venster en de drielijstentest; (b) sandbox-frame via `mailview` zonder IPC en zonder script; (c) CSP met nonces werkt met `withGlobalTauri` zonder bundler; (d) de omgevingscontroles; (e) `incognito` en `data_directory`; (f) navigatieslot | Elk punt aangetoond met een test of een gedocumenteerde meting, op beide systemen |
 | **1 — lees-app** | `Interface::Gui`/`GuiUntrusted` met `trusted_view`; accounts, mappen, lijst, lezen (platte tekst, signalen, links); Claude-activiteit; wachtrij met "Goedkeuren in terminal"; live bijwerken; één instantie per datamap | U kunt mail lezen en ziet wat Claude doet; alle tests groen op Windows en Linux |
 | **2a — schrijven** | Concepten, schrijfvenster, voorstellen (antwoorden, doorsturen, archiveren, prullenbak); goedkeuren nog in de terminal | Eind-tot-eind: voorstel uit de app → goedkeuren in de terminal → verzonden naar de nagebootste server |
 | **2b — goedkeuren in de app** | Pas na een **onafhankelijke beveiligingsreview** van fase 0–2a: venster `approval`, sessie in Rust, `may_approve` voor `Gui`, CLAUDE.md bijgewerkt | Review zonder open kritieke of belangrijke bevindingen |
 | **3 — afronding** | "Toon opmaak" (ammonia + `mailview`), sync-interval (configsleutel), installatieprogramma's, documentatie, THREAT_MODEL | Pakketten gebouwd en getest |
 | **4 — optioneel** | Windows Hello / polkit vóór verzenden | — |
+
+## 10a. Resultaten fase 0 (2026-11-29)
+
+**Hoe gemeten.** `mailpilot-gui --selftest` (alleen in een build met de feature `selftest`) opent
+echte vensters en meet in Rust:
+
+- IPC-meldingen, met het aanroepende venster erbij;
+- navigatiepogingen;
+- HTTP-verzoeken naar een luisteraar op 127.0.0.1.
+
+Een **controleframe** dat scripts en externe inhoud wél mag, moet die luisteraar bereiken; anders
+is de meting ongeldig.
+
+**Waar gemeten:**
+
+- Windows 11, WebView2 158, in drie scenario's: gestart vanuit Claude Code, schone omgeving, en
+  met `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`;
+- WSL Ubuntu 24.04 met WSLg en WebKitGTK 2.52 (4.1), in vier scenario's: agent, schoon,
+  `WEBKIT_INSPECTOR_SERVER` en `GTK_MODULES`.
+
+**Resultaat: alle 14 controles geslaagd op beide systemen.**
+
+| Punt | Gemeten |
+|---|---|
+| (a) capabilities per venster | `approval_probe` vanuit `main` geweigerd door Tauri (*"not allowed on window main … allowed on: windows approval"*). Vanuit `approval` toegestaan. Andere commando's vanuit `approval` geweigerd |
+| (b) sandbox-frame via `mailview` | Geen script, geen IPC, niets extern geladen (img, CSS, `url()`), geen navigatie (meta-refresh, link, `top.location`, formulier). Het controleframe bereikte de luisteraar wel |
+| (c) CSP zonder bundler | IPC werkt in het hoofdvenster met `withGlobalTauri`. `fetch` en externe afbeeldingen zijn geblokkeerd |
+| (d) omgevingscontroles | Agent-variabele, `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`, `WEBKIT_INSPECTOR_SERVER` en `GTK_MODULES` geven elk *beperkte modus* met de juiste reden. Een schone omgeving geeft *vertrouwd*: dat is het restrisico van § 5.9 |
+| (e) webviewgegevens | Alleen in de eigen map (`<datamap>/webview/<venster>`), niets op de standaardplaatsen |
+| (f) navigatieslot | Externe navigatie geweigerd. `window.open`: op Windows geweigerd door onze hook, op Linux al geblokkeerd door WebKit (`null`) |
+
+**Bevindingen die het ontwerp aanscherpen:**
+
+1. **Op Linux gaat `on_navigation` ook af voor iframes.** De eerste meting blokkeerde daardoor het
+   mailframe zelf, en de sandboxresultaten waren daarom ongeldig. Het navigatieslot staat nu ook
+   de eigen `mailview`-oorsprong toe. Dat is veilig, omdat elk `mailview`-document een CSP
+   `sandbox`-header zonder script heeft.
+2. **Op Windows staan Tauri's IPC-objecten (`__TAURI_INTERNALS__`, `window.ipc`) ook in een frame
+   dat scripts mag draaien.** Een aanroep bereikte Rust niet, maar dit bevestigt de harde
+   invariant: nooit `allow-scripts`. Een test bewaakt dat. Op Linux ontbreken de objecten in
+   frames helemaal.
+3. **Op Linux deelt WebKitGTK een webcontext per gegevensmap.** Twee vensters met één map gaven in
+   het tweede venster geen werkende IPC. Elk venster krijgt nu een eigen submap.
+
+**Vastgelegd in tests** (`crates/mailpilot-gui/tests/config.rs`, draait in CI):
+
+- de drie commandolijsten zijn gelijk;
+- goedkeurcommando's staan alleen in `approval`;
+- er zijn geen `core:window`-, `core:webview`- of `core:default`-rechten;
+- de CSP is streng en wordt niet uitgezet;
+- er is geen isolatiepatroon, geen `devtools` en geen extra plugins;
+- productiepagina's gebruiken geen `allow-scripts`, `allow-same-origin`, `srcdoc`, HTML-toekenning
+  of inline script.
 
 ## 11. Wat verandert in bestaande documenten en regels
 
