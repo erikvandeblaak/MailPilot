@@ -2,13 +2,20 @@
 # Google OAuth look-alikes ("ya29.…synthetic…" access tokens, "1//0g…" refresh tokens, "4/0A…"
 # authorization codes) that the redaction tests must recognise. They are not real credentials;
 # real secrets are never committed (see .gitignore: client_secret*.json, .env, *.db).
+#
+# The desktop app's UI self-test fills in a fictitious account with the password
+# "fictief-testwachtwoord-<n>" (crates/mailpilot-gui/ui-selftest/account-checks.js and the check
+# in selftest_ui.rs). Only that exact made-up value is allowed, nothing else in those files.
 [extend]
 useDefault = true
 
 [allowlist]
-description = "Synthetic test tokens for the redaction tests"
+description = "Synthetic test tokens for the redaction tests; fictitious self-test password"
 paths = [
   '''crates/mailpilot-core/src/redact\.rs''',
   '''crates/mailpilot-core/tests/adversarial\.rs''',
   '''crates/mailpilot-storage/tests/adversarial\.rs''',
+]
+regexes = [
+  '''^fictief-testwachtwoord-[0-9]+$''',
 ]
