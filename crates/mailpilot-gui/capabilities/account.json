@@ -1,0 +1,10 @@
+{
+  "identifier": "account",
+  "description": "Accountvenster: alleen een account toevoegen (wachtwoord gaat rechtstreeks naar Rust en de sleutelbos), geen core-rechten.",
+  "windows": [
+    "account"
+  ],
+  "permissions": [
+    "allow-account-add"
+  ]
+}

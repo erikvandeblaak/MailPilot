@@ -120,6 +120,13 @@ fn approval_commands_only_in_the_approval_window() {
                     "{name}: {p} outside the approval window"
                 );
             }
+            if p.contains("account-add") {
+                assert_eq!(
+                    windows,
+                    ["account"],
+                    "{name}: {p} outside the account window"
+                );
+            }
         }
     }
 }

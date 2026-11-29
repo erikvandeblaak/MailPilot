@@ -10,9 +10,9 @@ use tauri::{AppHandle, Emitter};
 
 type Stamp = Vec<Option<(SystemTime, u64)>>;
 
-fn stamp(db: &Path) -> Stamp {
+fn stamp(db: &Path, config: &Path) -> Stamp {
     let wal = PathBuf::from(format!("{}-wal", db.display()));
-    [db.to_path_buf(), wal]
+    [db.to_path_buf(), wal, config.to_path_buf()]
         .iter()
         .map(|p| {
             std::fs::metadata(p)
@@ -22,13 +22,15 @@ fn stamp(db: &Path) -> Stamp {
         .collect()
 }
 
-pub fn watch(app: AppHandle, db: PathBuf) {
+/// Also watches the configuration file, so an account added in the account window (or in a
+/// terminal) appears in the main window.
+pub fn watch(app: AppHandle, db: PathBuf, config: PathBuf) {
     std::thread::spawn(move || {
-        let mut last = stamp(&db);
+        let mut last = stamp(&db, &config);
         let mut quiet = 0u32;
         loop {
             std::thread::sleep(Duration::from_millis(1500));
-            let now = stamp(&db);
+            let now = stamp(&db, &config);
             // NTFS may report modification times late and a reused WAL keeps its size, so a
             // change can slip past the stamp: refresh at least every ~10 s regardless
             // (security review phase 2a, finding 10). Refreshing only reads.
@@ -38,7 +40,7 @@ pub fn watch(app: AppHandle, db: PathBuf) {
                     // Debounce: a sync writes in bursts; wait until it settles.
                     std::thread::sleep(Duration::from_millis(300));
                 }
-                last = stamp(&db);
+                last = stamp(&db, &config);
                 quiet = 0;
                 if app.emit_to(crate::MAIN_WINDOW, "db-changed", ()).is_err() {
                     break; // window gone: app is closing
@@ -58,11 +60,14 @@ mod tests {
         let _ = std::fs::create_dir_all(&dir);
         let db = dir.join("mailpilot.db");
         let _ = std::fs::write(&db, b"a");
-        let a = stamp(&db);
+        let cfg = dir.join("config.toml");
+        let a = stamp(&db, &cfg);
         let _ = std::fs::write(PathBuf::from(format!("{}-wal", db.display())), b"bb");
-        let b = stamp(&db);
+        let b = stamp(&db, &cfg);
         assert_ne!(a, b);
-        assert_eq!(b, stamp(&db), "no change, same stamp");
+        assert_eq!(b, stamp(&db, &cfg), "no change, same stamp");
+        let _ = std::fs::write(&cfg, b"[accounts]");
+        assert_ne!(b, stamp(&db, &cfg), "a new account changes the stamp");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

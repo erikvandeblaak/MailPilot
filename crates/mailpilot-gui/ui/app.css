@@ -124,3 +124,6 @@ h2 { font-size: .8rem; text-transform: uppercase; letter-spacing: .04em; color: 
 .compose textarea { min-height: 18rem; resize: vertical; line-height: 1.55; }
 .notice { padding: .6rem .8rem; border-radius: 6px; background: var(--sel); margin: .6rem 0; }
 .btn.danger { color: var(--high-fg); }
+
+.btn.link { border: 0; background: none; color: var(--accent); padding: .3rem .85rem; }
+.btn.link:hover { text-decoration: underline; background: none; }

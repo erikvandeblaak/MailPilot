@@ -56,6 +56,25 @@ pub struct ExecutionReport {
     pub detail: String,
 }
 
+/// A new IMAP/SMTP account as entered by a human (no password; see
+/// [`MailService::add_imap_account`]). Empty `smtp_host` = the IMAP server; empty `username` =
+/// the e-mail address; empty `display_name` = the account id.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
+pub struct NewImapAccount {
+    pub id: String,
+    pub email: String,
+    pub display_name: String,
+    pub sender_name: String,
+    pub imap_host: String,
+    pub imap_port: u16,
+    pub imap_security: crate::config::TlsMode,
+    pub smtp_host: String,
+    pub smtp_port: u16,
+    pub smtp_security: crate::config::TlsMode,
+    pub username: String,
+    pub signature: String,
+}
+
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 pub struct InboxResult {
     pub messages: Vec<SummaryView>,
@@ -1803,6 +1822,103 @@ impl MailService {
     }
 
     /// Check connectivity of one account (no side effects).
+    /// Add an IMAP/SMTP account and store its password in the OS keyring. Only a human at a
+    /// trusted interface (`may_approve`: dashboard, interactive CLI, desktop app started
+    /// cleanly) may do this. The password is never written to the configuration, the audit
+    /// log or any output. On failure nothing is left behind: a stored password is removed
+    /// again when the configuration cannot be saved.
+    pub async fn add_imap_account(
+        &self,
+        a: NewImapAccount,
+        password: &secrecy::SecretString,
+        iface: Interface,
+    ) -> Result<AccountId> {
+        use crate::config::{FolderOverrides, ServerConfig};
+        use crate::credentials::{SecretKind, StoreStatus};
+        use secrecy::ExposeSecret;
+        if !iface.may_approve() {
+            return Err(MailPilotError::policy(
+                "Een account toevoegen kan alleen in de vertrouwde lokale MailPilot-interface.",
+            ));
+        }
+        let id = AccountId::new(a.id.trim())?;
+        if self.config().accounts.contains_key(id.as_str()) {
+            return Err(MailPilotError::validation(format!(
+                "Account '{id}' bestaat al."
+            )));
+        }
+        let email = a.email.trim().to_owned();
+        mailpilot_core::model::MailAddress::outgoing(&email, None)?;
+        let imap_host = a.imap_host.trim().to_lowercase();
+        if imap_host.is_empty() {
+            return Err(MailPilotError::validation("Een IMAP-server is verplicht."));
+        }
+        let smtp_host = match a.smtp_host.trim() {
+            "" => imap_host.clone(),
+            h => h.to_lowercase(),
+        };
+        let username = match a.username.trim() {
+            "" => email.clone(),
+            u => u.to_owned(),
+        };
+        if password.expose_secret().is_empty() {
+            return Err(MailPilotError::validation("Vul het wachtwoord in."));
+        }
+        let display = match a.display_name.trim() {
+            "" => id.to_string(),
+            d => d.to_owned(),
+        };
+        let acc = AccountConfig {
+            provider: ProviderKind::ImapSmtp,
+            display_name: display,
+            email: email.clone(),
+            sender_name: Some(a.sender_name.trim().to_owned()).filter(|s| !s.is_empty()),
+            enabled: true,
+            signature: Some(a.signature.trim_end().to_owned()).filter(|s| !s.trim().is_empty()),
+            imap: Some(ServerConfig {
+                host: imap_host,
+                port: a.imap_port,
+                security: a.imap_security,
+                username: username.clone(),
+                ca_file: None,
+            }),
+            smtp: Some(ServerConfig {
+                host: smtp_host,
+                port: a.smtp_port,
+                security: a.smtp_security,
+                username,
+                ca_file: None,
+            }),
+            folders: FolderOverrides::default(),
+            privacy_profile: None,
+            oauth_client_file: None,
+            gmail_access: None,
+        };
+        let mut cfg = self.config();
+        cfg.accounts.insert(id.to_string(), acc);
+        cfg.validate()?;
+        if let StoreStatus::Unavailable { reason } = self.credentials.status() {
+            return Err(MailPilotError::credential_store(format!(
+                "De beveiligde opslag is niet beschikbaar: {reason}"
+            ))
+            .with_hint("MailPilot slaat wachtwoorden nooit onversleuteld op."));
+        }
+        self.credentials
+            .set(&id, SecretKind::ImapPassword, password)?;
+        self.audit_event(
+            "credential.set",
+            Some(&id),
+            iface,
+            Some(SecretKind::ImapPassword.label_nl().into()),
+        );
+        if let Err(e) = self.save_config(cfg, iface).await {
+            let _ = self.credentials.delete(&id, SecretKind::ImapPassword);
+            return Err(e);
+        }
+        self.audit_event("account.added", Some(&id), iface, None);
+        Ok(id)
+    }
+
     pub async fn check_account(&self, id: &AccountId) -> Result<()> {
         self.provider(id).await?.check().await
     }

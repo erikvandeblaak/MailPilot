@@ -3,6 +3,7 @@
 //! protections. It approves nothing; approvals happen in the terminal.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod accounts;
 mod activity;
 mod approve;
 mod commands;
@@ -25,6 +26,7 @@ use tauri::{AppHandle, WebviewUrl, WebviewWindowBuilder};
 
 pub const MAIN_WINDOW: &str = "main";
 pub const APPROVAL_WINDOW: &str = "approval";
+pub const ACCOUNT_WINDOW: &str = "account";
 
 fn main() -> ExitCode {
     // Decided before any webview exists; never changed afterwards (GUI_DESIGN § 5.2).
@@ -48,7 +50,6 @@ fn main() -> ExitCode {
         }
     };
     let webview_dir = paths.data_dir.join("webview");
-    let db_file = paths.db_file.clone();
     let iface = if trust.trusted {
         mailpilot_core::policy::Interface::Gui
     } else {
@@ -78,6 +79,11 @@ fn main() -> ExitCode {
         selftest::prepare(&trust, &webview_dir);
     }
 
+    // Live updates follow the files of the service that is actually open (the same as
+    // `paths` in normal use; the simulated service in the UI self-test).
+    let watched = svc
+        .as_ref()
+        .map(|s| (s.paths().db_file.clone(), s.paths().config_file.clone()));
     let result = tauri::Builder::default()
         .manage(commands::AppState {
             trust,
@@ -118,6 +124,8 @@ fn main() -> ExitCode {
                 approve::approval_status,
                 approve::approve,
                 approve::reject,
+                accounts::open_account_window,
+                accounts::account_add,
                 commands::approval_probe,
                 commands::selftest_report
             ]);
@@ -157,8 +165,8 @@ fn main() -> ExitCode {
                 init,
                 false,
             )?;
-            if !selftest && !selftest_ui {
-                live::watch(app.handle().clone(), db_file.clone());
+            if let Some((db, config)) = watched.clone() {
+                live::watch(app.handle().clone(), db, config);
             }
             #[cfg(feature = "selftest")]
             if selftest_ui {
@@ -235,6 +243,16 @@ pub(crate) fn open_window(
         None => builder,
     };
     builder.build()
+}
+
+/// The self-test script for the account window (UI self-test only).
+pub(crate) fn account_init_script(state: &commands::AppState) -> Option<&'static str> {
+    #[cfg(feature = "selftest")]
+    if state.selftest_ui {
+        return Some(selftest_ui::ACCOUNT_CHECKS_JS);
+    }
+    let _ = state;
+    None
 }
 
 /// The self-test script for the approval window (UI self-test only).

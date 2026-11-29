@@ -92,6 +92,13 @@ window.addEventListener('DOMContentLoaded', () => {
       await R('ui-review', review);
       await wait(review === 'opened' ? 12000 : 500);
       await R('ui-pending-after-approval', (await window.__TAURI__.core.invoke('pending')).length);
+      // Adding an account in the account window (trusted) or refused (limited).
+      let acc = 'not tried';
+      try { await window.__TAURI__.core.invoke('open_account_window'); acc = 'opened'; }
+      catch (e) { acc = 'refused: ' + e; }
+      await R('ui-account-window', acc);
+      await wait(acc === 'opened' ? 10000 : 300);
+      await R('ui-accounts-after', q('#accounts li:not(.folder)').map((l) => l.textContent).join(' | '));
       await R('ui-done', 'yes');
     } catch (e) {
       await R('ui-error', e && e.stack ? e.stack : e);

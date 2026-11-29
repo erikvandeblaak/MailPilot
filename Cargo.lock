@@ -3011,6 +3011,7 @@ dependencies = [
  "mailpilot-app",
  "mailpilot-core",
  "mailpilot-storage",
+ "secrecy",
  "serde",
  "serde_json",
  "tauri",

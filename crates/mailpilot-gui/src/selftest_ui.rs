@@ -11,11 +11,15 @@ use tauri::AppHandle;
 
 /// The check script, added to the main window as an initialization script in this mode only.
 pub const CHECKS_JS: &str = include_str!("../ui-selftest/checks.js");
+/// The check script for the account window (fills in a fictitious account).
+pub const ACCOUNT_CHECKS_JS: &str = include_str!("../ui-selftest/account-checks.js");
 /// The check script for the approval window (types a wrong code, then the right one).
 pub const APPROVAL_CHECKS_JS: &str = include_str!("../ui-selftest/approval-checks.js");
 
 /// The simulated provider's state, to verify afterwards that nothing reached the server.
 static MOCK: OnceLock<Arc<Mutex<mailpilot_app::testkit::MockState>>> = OnceLock::new();
+/// The service, to verify an account added through the account window.
+static SVC: OnceLock<Arc<MailService>> = OnceLock::new();
 
 /// Hostile subject: if the page ever assigned it as HTML, the handler would set `__mp`.
 pub const HOSTILE_SUBJECT: &str = "<img src=x onerror=\"window.__mp=1\">Factuur 2026";
@@ -32,6 +36,7 @@ pub fn service(home: &Path) -> Arc<MailService> {
     let (svc, state) = testkit::service(cfg, home);
     let _ = MOCK.set(state.clone());
     let svc = Arc::new(svc);
+    let _ = SVC.set(svc.clone());
     let Ok(acct) = AccountId::new("prot") else {
         return svc;
     };
@@ -188,6 +193,8 @@ pub fn evaluate(trusted: bool) -> (bool, Value) {
         ),
     ];
     let approval = |what: &str| crate::selftest::reports_of(crate::APPROVAL_WINDOW, what);
+    let added = crate::selftest::reports_of(crate::ACCOUNT_WINDOW, "account-added");
+    let (account_saved, password_in_store_only) = account_state();
     let direct = r("ui-direct-propose");
     if trusted {
         checks.extend([
@@ -262,6 +269,27 @@ pub fn evaluate(trusted: bool) -> (bool, Value) {
                 r("ui-pending-after-approval"),
             ),
             (
+                "ui_account_window_opens",
+                r("ui-account-window") == "opened",
+                r("ui-account-window"),
+            ),
+            (
+                "ui_account_added_through_the_window",
+                added.first().is_some_and(|a| a.starts_with("werk ")) && account_saved,
+                format!("{added:?} saved={account_saved}"),
+            ),
+            (
+                "ui_account_password_only_in_secure_store",
+                password_in_store_only,
+                password_in_store_only.to_string(),
+            ),
+            (
+                "ui_new_account_appears_in_main_window",
+                r("ui-accounts-after").contains("Werk")
+                    && r("ui-accounts-after").contains("Alle accounts"),
+                r("ui-accounts-after"),
+            ),
+            (
                 "ui_hidden_bcc_shown_with_warning",
                 r("ui-bcc-value") == "verborgen@andere-partij.example"
                     && r("ui-bcc-warning") == "yes",
@@ -294,6 +322,13 @@ pub fn evaluate(trusted: bool) -> (bool, Value) {
                 "ui_limited_no_approval_attempt",
                 approval("approve-check").is_empty(),
                 format!("{:?}", approval("approve-check")),
+            ),
+            (
+                "ui_limited_account_window_refused",
+                r("ui-account-window").starts_with("refused")
+                    && r("ui-account-window").contains("beperkte modus")
+                    && added.is_empty(),
+                r("ui-account-window"),
             ),
             (
                 "ui_limited_queue_unchanged",
@@ -351,6 +386,30 @@ fn server_as_expected(trusted: bool) -> bool {
     })
 }
 
+/// Was the fictitious account saved, and is its password in the (test) secure store and
+/// nowhere in the configuration file?
+fn account_state() -> (bool, bool) {
+    use mailpilot_app::credentials::SecretKind;
+    use secrecy::ExposeSecret;
+    let Some(svc) = SVC.get() else {
+        return (false, false);
+    };
+    let Ok(id) = mailpilot_core::ids::AccountId::new("werk") else {
+        return (false, false);
+    };
+    let saved = svc.config().accounts.contains_key("werk");
+    let in_store = svc
+        .credentials()
+        .get(&id, SecretKind::ImapPassword)
+        .ok()
+        .flatten()
+        .is_some_and(|p| p.expose_secret() == "fictief-testwachtwoord-1");
+    let in_file = std::fs::read_to_string(&svc.paths().config_file)
+        .map(|t| t.contains("fictief-testwachtwoord-1"))
+        .unwrap_or(false);
+    (saved, in_store && !in_file)
+}
+
 fn sent_summary() -> String {
     MOCK.get()
         .and_then(|m| {
@@ -364,7 +423,7 @@ fn sent_summary() -> String {
 /// Waits for the checks, prints the report and closes the app.
 pub fn finish_later(app: AppHandle, out_dir: PathBuf, trusted: bool) {
     std::thread::spawn(move || {
-        std::thread::sleep(Duration::from_secs(52));
+        std::thread::sleep(Duration::from_secs(66));
         let (ok, report) = evaluate(trusted);
         let text = serde_json::to_string_pretty(&report).unwrap_or_default();
         println!("{text}");

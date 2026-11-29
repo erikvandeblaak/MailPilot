@@ -841,3 +841,86 @@ async fn sync_for_skips_accounts_hidden_by_the_privacy_profile() {
     );
     assert_eq!(ok(svc.sync_for(None, Interface::Gui).await).len(), 1);
 }
+
+fn new_account(id: &str) -> mailpilot_app::service::NewImapAccount {
+    mailpilot_app::service::NewImapAccount {
+        id: id.into(),
+        email: "erik@werk.example".into(),
+        display_name: "Werk".into(),
+        sender_name: "Erik".into(),
+        imap_host: "Mail.Werk.Example".into(),
+        imap_port: 993,
+        imap_security: mailpilot_app::config::TlsMode::Tls,
+        smtp_host: String::new(),
+        smtp_port: 587,
+        smtp_security: mailpilot_app::config::TlsMode::Starttls,
+        username: String::new(),
+        signature: String::new(),
+    }
+}
+
+/// Adding an account (desktop app, phase "accounts in de app"): only a human at a trusted
+/// interface; the password goes to the secure store only, never to the configuration file.
+#[tokio::test]
+async fn adding_an_account_is_for_humans_and_keeps_the_password_out_of_the_config() {
+    use mailpilot_app::credentials::SecretKind;
+    use secrecy::{ExposeSecret, SecretString};
+    let dir = tempfile::tempdir().unwrap_or_else(|e| panic!("{e}"));
+    let (svc, _state) = testkit::service(cfg(SecurityMode::Draft), dir.path());
+    let pw = SecretString::from("geheim-wachtwoord-123".to_owned());
+    for iface in [
+        Interface::Mcp,
+        Interface::Cli,
+        Interface::Automation,
+        Interface::GuiUntrusted,
+    ] {
+        assert!(
+            svc.add_imap_account(new_account("werk"), &pw, iface)
+                .await
+                .is_err(),
+            "{iface:?} may not add an account"
+        );
+    }
+    let id = ok(svc
+        .add_imap_account(new_account("werk"), &pw, Interface::Gui)
+        .await);
+    let acc = ok(svc.config().account(&id).cloned());
+    let imap = acc.imap.as_ref().unwrap_or_else(|| panic!("imap"));
+    let smtp = acc.smtp.as_ref().unwrap_or_else(|| panic!("smtp"));
+    assert_eq!(imap.host, "mail.werk.example", "host normalised");
+    assert_eq!(
+        smtp.host, "mail.werk.example",
+        "empty SMTP host = IMAP host"
+    );
+    assert_eq!(
+        imap.username, "erik@werk.example",
+        "empty username = e-mail"
+    );
+    let stored = ok(svc.credentials().get(&id, SecretKind::ImapPassword));
+    assert_eq!(
+        stored.as_ref().map(|s| s.expose_secret().to_owned()),
+        Some("geheim-wachtwoord-123".to_owned())
+    );
+    let toml = std::fs::read_to_string(dir.path().join("config.toml")).unwrap_or_default();
+    assert!(toml.contains("mail.werk.example"), "account saved");
+    assert!(
+        !toml.contains("geheim-wachtwoord-123"),
+        "password never in the config"
+    );
+    // A second account with the same id is refused.
+    assert!(
+        svc.add_imap_account(new_account("werk"), &pw, Interface::Gui)
+            .await
+            .is_err()
+    );
+    // An empty password is refused.
+    assert!(
+        svc.add_imap_account(
+            new_account("ander"),
+            &SecretString::from(String::new()),
+            Interface::Gui
+        )
+        .await
+        .is_err()
+    );
+}

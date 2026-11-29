@@ -1,0 +1,10 @@
+/* Account window. */
+body.account { display: block; overflow: auto; }
+body.account main { padding: 1.2rem 1.6rem 2rem; max-width: 42rem; margin: 0 auto; }
+body.account h1 { font-size: 1.3rem; margin: 0 0 .3rem; }
+body.account details { margin: .4rem 0; display: grid; gap: .5rem; }
+body.account details[open] > label { margin-top: .5rem; }
+body.account summary { cursor: pointer; color: var(--accent); }
+#result p { margin: .3rem 0; }
+#result .ok { color: var(--accent); font-weight: 600; }
+#result .error { color: var(--high-fg); font-weight: 600; }

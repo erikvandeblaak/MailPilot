@@ -667,6 +667,28 @@ gebeurt er niets.
 Na de oplossingen: UI-zelftest 28/28 (vertrouwd) en 21/21 (beperkt), beveiligingszelftest 14/14 op
 Windows en geslaagd op Linux, 278 tests groen op beide systemen.
 
+## 10g. Account toevoegen in de app (2026-11-29, op verzoek van de eigenaar)
+
+- Er is een apart venster `account` (`accounts.rs`), geopend met *＋ Account toevoegen*. Het werkt
+  alleen bij een schone start, en het vertrouwen wordt bij elke stap opnieuw gecontroleerd.
+- Alleen dat venster mag `account_add` aanroepen (capability). Rust controleert bovendien het label
+  en de pagina `account.html`. Een test bewaakt dat `account_add` alleen in `account.json` staat.
+  Het hoofdvenster ziet het wachtwoord dus nooit.
+- Het wachtwoord gaat in `SecretString` naar `MailService::add_imap_account`, en van daar naar de
+  sleutelbos. Mislukt het opslaan van de configuratie, dan wordt het wachtwoord weer verwijderd.
+  Het staat nooit in `config.toml`, de audit of een antwoord, en `AccountForm` toont het niet in
+  debuguitvoer.
+- `add_imap_account` vereist `may_approve`: MCP, de niet-interactieve CLI, automation en
+  `GuiUntrusted` worden geweigerd (test).
+- Na het opslaan volgt een test van IMAP en SMTP: verbinden en inloggen, zonder iets te
+  verzenden.
+- Live bijwerken bewaakt ook `config.toml`, zodat het nieuwe account meteen in het hoofdvenster
+  staat.
+- **Gemeten met `--selftest-ui`:** het account wordt opgeslagen, het wachtwoord staat alleen in de
+  (test)sleutelbos en niet in `config.toml`, en het verschijnt in het hoofdvenster. In beperkte
+  modus wordt het venster geweigerd. Resultaat: 32/32 vertrouwd en 22/22 beperkt, op Windows en
+  Linux.
+
 ## 11. Wat verandert in bestaande documenten en regels
 
 - **CLAUDE.md (gedaan in fase 2b, met uitdrukkelijke toestemming van de eigenaar):** de regel

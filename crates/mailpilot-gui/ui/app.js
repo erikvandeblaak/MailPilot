@@ -94,6 +94,7 @@
     b.textContent = msg || '';
     b.hidden = !msg;
     $('btn-new').disabled = !s.trusted;
+    $('btn-add-account').hidden = !s.trusted;
   }
 
   // ---------- accounts & folders ----------
@@ -114,7 +115,7 @@
     if (state.accounts.length === 0) {
       ul.appendChild(el('li', { cls: 'muted small', text: state.status && state.status.open_error
         ? 'Niet beschikbaar.'
-        : 'Nog geen accounts. Voer in een terminal "mailpilot setup" uit.' }));
+        : 'Nog geen accounts. Klik op "Account toevoegen" hieronder.' }));
       return;
     }
     if (state.accounts.length > 1) {
@@ -553,6 +554,9 @@
     else status('Voeg eerst een account toe: voer in een terminal "mailpilot setup" uit.', true);
   });
   $('btn-more').addEventListener('click', () => loadMessages(false));
+  $('btn-add-account').addEventListener('click', async () => {
+    try { await call('open_account_window'); } catch { /* shown */ }
+  });
   $('btn-help').addEventListener('click', () => { $('help').hidden = false; $('help-close').focus(); });
   $('help-close').addEventListener('click', () => { $('help').hidden = true; });
   $('activity-toggle').addEventListener('click', () => {
@@ -575,6 +579,7 @@
     // activity only; the message list is refreshed on request, so refreshing never writes.
     await listen('db-changed', async () => {
       await loadStatus().catch(() => {});
+      await loadAccounts();
       await loadDrafts();
       await loadPending();
       await loadActivity();

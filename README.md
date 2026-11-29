@@ -203,6 +203,10 @@ Start **MailPilot** vanuit het Startmenu (Windows) of het menu (Linux Mint).
 - **Onderin:** *Claude-activiteit*, wat uw AI-assistent deed, in gewone taal.
 - **Schrijven:** *Nieuw bericht* (`N`), *Antwoorden* (`R`) en *Doorsturen* (`F`). Met *Verzenden
   voorstellen* gaat het bericht naar de wachtrij; er wordt nog niets verzonden.
+- **Account toevoegen:** klik *＋ Account toevoegen* onder *Accounts*. Vul uw e-mailadres,
+  wachtwoord en IMAP-server in; poorten en beveiliging staan al goed voor Protagonist. MailPilot slaat
+  het account op en test meteen de verbinding, zonder iets te verzenden. Het wachtwoord gaat
+  rechtstreeks naar Windows Referentiebeheer (of de Linux-sleutelbos), nooit naar een bestand.
 - **Goedkeuren:** kies een voorstel in de wachtrij en klik *Bekijken en goedkeuren…*. Er opent een
   apart venster met de volledige inhoud. Typ de code van 4 letters en klik *Goedkeuren*. Voorstellen
   van Claude hebben een paars label **Claude**.

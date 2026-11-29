@@ -24,6 +24,7 @@
     "allow-draft-save",
     "allow-drafts",
     "allow-selftest-report",
-    "allow-review-proposal"
+    "allow-review-proposal",
+    "allow-open-account-window"
   ]
 }
