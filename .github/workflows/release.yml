@@ -71,7 +71,7 @@ jobs:
         run: |
           ./scripts/windows/package.ps1
           if (-not (Test-Path dist/mailpilot-*-setup.exe)) { throw 'setup.exe was not built (NSIS missing?)' }
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: package-windows
           path: |
@@ -109,7 +109,7 @@ jobs:
         run: |
           bash scripts/linux/package.sh
           ls dist/mailpilot_*_amd64.deb dist/mailpilot-gui_*_amd64.deb
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: package-linux
           path: |
@@ -142,7 +142,7 @@ jobs:
           sha256sum -- * > SHA256SUMS.txt
           sha256sum -c SHA256SUMS.txt
           cat SHA256SUMS.txt
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: mailpilot-${{ github.ref_name }}-unsigned
           path: release/
