@@ -2,10 +2,11 @@
 
 **Uw inbox. Uw gesprek.**
 
-MailPilot is een e-mailclient voor de terminal, geschreven in Rust, met een veilige MCP-koppeling voor
-Claude Code en OpenAI Codex. U praat met uw AI-assistent over uw inbox; de assistent leest, vat samen en
-zet concepten klaar. Verzenden, archiveren en verplaatsen gebeurt pas nadat **u zelf** de actie in
-MailPilot hebt goedgekeurd.
+MailPilot is een e-mailclient, geschreven in Rust, met een veilige MCP-koppeling voor Claude Code en
+OpenAI Codex. U gebruikt hem als **grafische app** (MailPilot Desktop) of in de **terminal**. U praat
+met uw AI-assistent over uw inbox; de assistent leest, vat samen en zet concepten klaar. In de app
+ziet u live wat de assistent doet. Verzenden, archiveren en verplaatsen gebeurt pas nadat **u zelf**
+de actie hebt goedgekeurd, met een code van 4 letters.
 
 Versie 0.1.0 (ongepubliceerd) · Windows 11 en Linux Mint · Gemaakt door Erik van de Blaak.
 
@@ -16,7 +17,9 @@ Versie 0.1.0 (ongepubliceerd) · Windows 11 en Linux Mint · Gemaakt door Erik v
 > **Nog niet live geverifieerd.** MailPilot is tot nu toe alleen getest met geautomatiseerde tests
 > tegen nagebootste servers. Er is nog geen verbinding gemaakt met een echt Protagonist- of
 > Gmail-account, de MCP-server is nog niet in een echte Claude Code- of Codex-sessie gebruikt en het
-> dashboard is nog niet in een echte terminal bediend.
+> dashboard is nog niet in een echte terminal bediend. De grafische app is getest met zelftests in
+> de echte webview (Windows 11 en Ubuntu 24.04 via WSLg) tegen nagebootste gegevens, nog niet met
+> echte mail.
 
 ## Waarom
 
@@ -51,6 +54,7 @@ MailPilot is geen sandbox. Lees [SECURITY.md](SECURITY.md) voor wat wel en niet 
 | Signalen voor phishing, verborgen tekst en prompt-injectie | ja (signalen, geen garantie) | ja | nee |
 | Auditlog met hash-keten (`mailpilot audit --verify`) | ja | ja | n.v.t. |
 | Terminaldashboard (TUI, `mailpilot dashboard`) | ja | ja, met een testterminal | nee (niet in een echte terminal) |
+| Grafische app MailPilot Desktop (Tauri): lezen, zoeken, schrijven, voorstellen, Claude-activiteit, goedkeuren in een apart venster | ja ([docs/GUI_DESIGN.md](docs/GUI_DESIGN.md)) | ja, zelftests in de echte webview op Windows en Linux (tegen nagebootste gegevens) | nee (niet met echte mail; niet op een echte Mint-desktop) |
 | Logbestand `logs/mailpilot.log` in de datamap | ja | nee | nee |
 | Bijlagen openen, opslaan, meesturen of doorsturen | nee | — | — |
 | Concepten opslaan bij de provider | niet beschikbaar via CLI, dashboard of MCP | — | — |
@@ -146,7 +150,8 @@ haalt het uit de workflow *Release* op GitHub. Het resultaat is
 
    Start Claude Code of Codex daarna opnieuw; MailPilot verschijnt daar als MCP-server.
 6. **Dagelijks gebruik.**
-   - Dashboard: `mailpilot dashboard`, of Startmenu → MailPilot → *MailPilot Dashboard*.
+   - **App:** Startmenu → MailPilot → **MailPilot** (zie *De grafische app* hieronder).
+   - Dashboard in de terminal: `mailpilot dashboard`, of Startmenu → MailPilot → *MailPilot Dashboard*.
    - Goedkeuren: wat de AI-assistent voorbereidt, is alleen een voorstel. U keurt het zelf goed in
      een eigen terminal met `mailpilot approvals review` (of in het dashboard) en de getoonde code
      van 4 letters. Zonder die
@@ -186,6 +191,27 @@ cargo build --release
 
 Het resultaat is `target\release\mailpilot.exe` (Windows) of `target/release/mailpilot` (Linux). Zet
 het bestand in een map die in uw `PATH` staat.
+
+## De grafische app (MailPilot Desktop)
+
+Start **MailPilot** vanuit het Startmenu (Windows) of het menu (Linux Mint).
+
+- **Links:** uw accounts en mappen, uw concepten en de wachtrij *Wacht op goedkeuring*.
+- **Midden:** de berichten, met zoeken (`/`) en synchroniseren (`S`).
+- **Rechts:** het geopende bericht als platte tekst. Waarschuwingen voor phishing staan bovenaan.
+  Afbeeldingen, scripts en trackers van buiten worden nooit geladen.
+- **Onderin:** *Claude-activiteit*, wat uw AI-assistent deed, in gewone taal.
+- **Schrijven:** *Nieuw bericht* (`N`), *Antwoorden* (`R`) en *Doorsturen* (`F`). Met *Verzenden
+  voorstellen* gaat het bericht naar de wachtrij; er wordt nog niets verzonden.
+- **Goedkeuren:** kies een voorstel in de wachtrij en klik *Bekijken en goedkeuren…*. Er opent een
+  apart venster met de volledige inhoud. Typ de code van 4 letters en klik *Goedkeuren*. Voorstellen
+  van Claude hebben een paars label **Claude**.
+
+**Beperkte modus.** Als de app vanuit een AI-assistent wordt gestart, of in een omgeving waarin het
+venster van buitenaf bestuurbaar is, toont hij een rode balk. Hij kan dan alleen lezen: niet
+schrijven, voorstellen of goedkeuren.
+
+Meer in [docs/GUI_DESIGN.md](docs/GUI_DESIGN.md).
 
 ## Eerste gebruik
 

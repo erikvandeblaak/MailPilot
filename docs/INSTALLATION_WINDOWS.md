@@ -27,7 +27,8 @@ Get-FileHash mailpilot-<versie>-setup.exe   # vergelijk met SHA256SUMS.txt
 |---|---|---|
 | MailPilot | altijd | Programma in `%LOCALAPPDATA%\Programs\MailPilot`, Startmenu-map *MailPilot* (Dashboard, Setup, Doctor, Handleiding), vermelding onder *Instellingen > Apps* |
 | Toevoegen aan PATH | aan | Voegt de installatiemap toe aan uw **gebruikers**-PATH, zodat `mailpilot` in elke nieuwe terminal werkt. **Laat dit aan staan**: `mailpilot install claude/codex` heeft het nodig |
-| Snelkoppeling op het bureaublad | uit | Snelkoppeling naar het dashboard |
+| Grafische app | aan | De app **MailPilot** (Startmenu). Vraagt Microsoft Edge WebView2, dat in Windows 11 zit |
+| Snelkoppeling op het bureaublad | uit | Snelkoppeling naar de app (of naar het dashboard als de app niet is gekozen) |
 
 Klik daarna op **Installeren**.
 
@@ -59,6 +60,8 @@ Start Claude Code of Codex daarna opnieuw; MailPilot verschijnt daar als MCP-ser
 
 ### Stap 5: dagelijks gebruik
 
+- **App:** Startmenu → MailPilot → **MailPilot**. Goedkeuren kan daar ook: *Bekijken en goedkeuren…*
+  opent een apart venster waar u de code van 4 letters typt.
 - **Dashboard:** `mailpilot dashboard`, of Startmenu → MailPilot → *MailPilot Dashboard*.
 - **Goedkeuren:** wat de AI-assistent voorbereidt, is alleen een voorstel. U keurt het zelf goed in
   een eigen terminal met `mailpilot approvals review` (of in het dashboard) en de getoonde code van

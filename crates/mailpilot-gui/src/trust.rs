@@ -57,7 +57,7 @@ impl Trust {
 /// also reads release-channel settings that can select a different runtime. Only
 /// *detectable*: a process of the same user can set them after this check (GUI_DESIGN § 5.2).
 #[cfg(windows)]
-fn webview2_policy() -> Option<String> {
+pub(crate) fn webview2_policy() -> Option<String> {
     use winreg::RegKey;
     use winreg::enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE};
     const BASE: &str = r"Software\Policies\Microsoft\Edge\WebView2";
@@ -77,7 +77,7 @@ fn webview2_policy() -> Option<String> {
 }
 
 #[cfg(not(windows))]
-fn webview2_policy() -> Option<String> {
+pub(crate) fn webview2_policy() -> Option<String> {
     None
 }
 

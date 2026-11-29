@@ -87,6 +87,8 @@ fn main() -> ExitCode {
             last_terminal: std::sync::Mutex::new(None),
             approval_target: std::sync::Mutex::new(None),
             approval: std::sync::Mutex::new(None),
+            approval_executing: std::sync::atomic::AtomicBool::new(false),
+            lockout: std::sync::Mutex::new(approve::Lockout::default()),
             webview_dir: webview_dir.clone(),
             selftest_ui,
         })
@@ -153,6 +155,7 @@ fn main() -> ExitCode {
                 "MailPilot",
                 &webview_dir,
                 init,
+                false,
             )?;
             if !selftest && !selftest_ui {
                 live::watch(app.handle().clone(), db_file.clone());
@@ -174,6 +177,7 @@ fn main() -> ExitCode {
                     "MailPilot – zelftest goedkeuren",
                     &webview_dir,
                     None,
+                    false,
                 )?;
                 selftest::finish_later(app.handle().clone(), webview_dir.clone());
             }
@@ -199,6 +203,7 @@ pub(crate) fn open_window(
     title: &str,
     webview_dir: &std::path::Path,
     init_script: Option<&str>,
+    content_protected: bool,
 ) -> tauri::Result<tauri::WebviewWindow> {
     let label_owned = label.to_owned();
     let builder = WebviewWindowBuilder::new(app, label, WebviewUrl::App(PathBuf::from(page)))
@@ -221,7 +226,9 @@ pub(crate) fn open_window(
             selftest::record_new_window(_url.as_str());
             NewWindowResponse::Deny
         })
-        .on_download(|_webview, _event| false);
+        .on_download(|_webview, _event| false)
+        // Set before the window is shown (screenshot protection; effective on Windows).
+        .content_protected(content_protected);
     // Only the UI self-test passes a script (feature `selftest`); release builds never do.
     let builder = match init_script {
         Some(js) => builder.initialization_script(js),

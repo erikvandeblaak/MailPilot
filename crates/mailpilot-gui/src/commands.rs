@@ -31,6 +31,10 @@ pub struct AppState {
     pub approval_target: std::sync::Mutex<Option<uuid::Uuid>>,
     /// The open approval session: code, shown hash and attempts live only here.
     pub approval: std::sync::Mutex<Option<crate::approve::ApprovalSession>>,
+    /// True while an approved action is being executed (the window must not claim otherwise).
+    pub approval_executing: std::sync::atomic::AtomicBool,
+    /// Process-wide limit on wrong codes across sessions.
+    pub lockout: std::sync::Mutex<crate::approve::Lockout>,
     /// Webview data directory (each window gets its own sub-directory).
     pub webview_dir: std::path::PathBuf,
     /// UI self-test mode (feature `selftest` only).

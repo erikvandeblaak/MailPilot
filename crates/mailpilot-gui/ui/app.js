@@ -366,14 +366,14 @@
     bar.append(bSend, bSave, bDel, bClose);
     form.appendChild(bar);
     form.appendChild(el('p', { cls: 'muted small', text:
-      'Verzenden voorstellen verstuurt nog niets: het bericht komt in de wachtrij en wordt pas verzonden nadat u het in de terminal hebt goedgekeurd met de code.' }));
+      'Verzenden voorstellen verstuurt nog niets: het bericht komt in de wachtrij en wordt pas verzonden nadat u het hebt goedgekeurd met de code.' }));
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
       try {
         const saved = await save();
         const v = await call('propose_send', { draftId: saved.id });
         await loadPending();
-        openAction(v.action_id, 'Het voorstel staat in de wachtrij. Keur het goed in de terminal om te verzenden.');
+        openAction(v.action_id, 'Het voorstel staat in de wachtrij. Klik op Bekijken en goedkeuren… om het met de code te verzenden.');
       } catch { /* shown */ }
     });
     showReader(form);
@@ -399,7 +399,7 @@
     try {
       const v = await call('propose_mailbox', { kind, messageIds: [state.current.id] });
       await loadPending();
-      openAction(v.action_id, 'Voorstel gemaakt. Er verandert pas iets nadat u het in de terminal hebt goedgekeurd.');
+      openAction(v.action_id, 'Voorstel gemaakt. Er verandert pas iets nadat u het hebt goedgekeurd met de code.');
     } catch { /* shown */ }
   }
 

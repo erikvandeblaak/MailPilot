@@ -24,6 +24,51 @@ pub const MAX_ATTEMPTS: u8 = 3;
 pub const MIN_DELAY: Duration = Duration::from_secs(1);
 /// The page of the approval window.
 pub const APPROVAL_PAGE: &str = "approval.html";
+/// Wrong codes (across all sessions) within [`FAILURE_WINDOW`] that lock approving in the app.
+pub const MAX_FAILURES: usize = 5;
+pub const FAILURE_WINDOW: Duration = Duration::from_secs(10 * 60);
+/// First lock; every further lock doubles it (capped at a day).
+pub const FIRST_LOCK: Duration = Duration::from_secs(5 * 60);
+
+/// Process-wide limit on wrong codes (security review phase 2b, finding 2): a new session
+/// gives a new code and 3 fresh attempts, so without this an automated caller could keep
+/// trying. After [`MAX_FAILURES`] wrong codes in [`FAILURE_WINDOW`], approving in the app is
+/// locked for [`FIRST_LOCK`], doubling each time. The terminal dashboard stays available.
+#[derive(Debug, Default)]
+pub struct Lockout {
+    failures: Vec<Instant>,
+    locked_until: Option<Instant>,
+    locks: u32,
+}
+
+impl Lockout {
+    /// Remaining lock time, if locked.
+    pub fn remaining(&self, now: Instant) -> Option<Duration> {
+        self.locked_until
+            .and_then(|t| t.checked_duration_since(now))
+            .filter(|d| !d.is_zero())
+    }
+
+    /// Records a wrong code; returns the new lock duration when this failure triggers a lock.
+    pub fn record_failure(&mut self, now: Instant) -> Option<Duration> {
+        self.failures
+            .retain(|t| now.saturating_duration_since(*t) < FAILURE_WINDOW);
+        self.failures.push(now);
+        if self.failures.len() < MAX_FAILURES {
+            return None;
+        }
+        self.failures.clear();
+        let factor = 2u32.saturating_pow(self.locks.min(8));
+        let lock = (FIRST_LOCK * factor).min(Duration::from_secs(24 * 3600));
+        self.locks = self.locks.saturating_add(1);
+        self.locked_until = Some(now + lock);
+        Some(lock)
+    }
+}
+
+fn minutes(d: Duration) -> u64 {
+    d.as_secs().div_ceil(60).max(1)
+}
 
 pub struct ApprovalSession {
     pub action_id: Uuid,
@@ -81,14 +126,60 @@ fn check_window(window: &WebviewWindow) -> Result<(), String> {
 fn svc_for_approval(
     state: &AppState,
 ) -> Result<&std::sync::Arc<mailpilot_app::service::MailService>, String> {
-    if state.iface != Interface::Gui || !state.iface.may_approve() || !state.trust.trusted {
+    // The trust decision is repeated at every approval step: the approval window gets its own
+    // webview, created later than the main window, so a WebView2 policy or variable set after
+    // a clean start must still be caught (security review phase 2b, finding 3).
+    if state.iface != Interface::Gui
+        || !state.iface.may_approve()
+        || !state.trust.trusted
+        || !crate::trust::Trust::evaluate().trusted
+    {
         return Err(
             "Goedkeuren is niet beschikbaar in beperkte modus. Gebruik het dashboard \
                     in een eigen terminal: mailpilot approvals review."
                 .into(),
         );
     }
+    let lock = state
+        .lockout
+        .lock()
+        .unwrap_or_else(|p| p.into_inner())
+        .remaining(Instant::now());
+    if let Some(d) = lock {
+        return Err(format!(
+            "Goedkeuren in de app is tijdelijk geblokkeerd na te veel onjuiste codes. Probeer \
+             het over {} minuten opnieuw, of gebruik het dashboard: mailpilot approvals review.",
+            minutes(d)
+        ));
+    }
     state.svc()
+}
+
+/// A wrong code: count it process-wide and write it to the audit log.
+fn wrong_code(state: &AppState, svc: &mailpilot_app::service::MailService) -> Option<Duration> {
+    svc.audit_event(
+        "approval.code_failed",
+        None,
+        Interface::Gui,
+        Some("onjuiste bevestigingscode in de app".into()),
+    );
+    let lock = state
+        .lockout
+        .lock()
+        .unwrap_or_else(|p| p.into_inner())
+        .record_failure(Instant::now());
+    if let Some(d) = lock {
+        svc.audit_event(
+            "approval.locked",
+            None,
+            Interface::Gui,
+            Some(format!(
+                "goedkeuren in de app {} minuten geblokkeerd",
+                minutes(d)
+            )),
+        );
+    }
+    lock
 }
 
 fn parse_id(s: &str) -> Result<Uuid, String> {
@@ -132,10 +223,23 @@ pub async fn review_proposal(
         "MailPilot – goedkeuren",
         &state.webview_dir,
         init,
+        true,
     )
     .map_err(|e| format!("Het goedkeuringsvenster kon niet openen: {e}"))?;
     let _ = w.set_size(tauri::LogicalSize::new(780.0, 760.0));
-    let _ = w.set_content_protected(true);
+    // When the window goes away, so does its session (unless an approved action is running).
+    let handle = app.clone();
+    w.on_window_event(move |e| {
+        if matches!(e, tauri::WindowEvent::Destroyed) {
+            let st = handle.state::<AppState>();
+            if !st
+                .approval_executing
+                .load(std::sync::atomic::Ordering::SeqCst)
+            {
+                *st.approval.lock().unwrap_or_else(|p| p.into_inner()) = None;
+            }
+        }
+    });
     let _ = w.set_focus();
     Ok(())
 }
@@ -203,6 +307,17 @@ pub fn approval_status(
     state: State<'_, AppState>,
 ) -> Result<ApprovalStatus, String> {
     check_window(&window)?;
+    // While an approved action runs, the window must not say it is invalid (security review
+    // phase 2b, finding 1): the session is already gone by then.
+    if state
+        .approval_executing
+        .load(std::sync::atomic::Ordering::SeqCst)
+    {
+        return Ok(ApprovalStatus {
+            valid: true,
+            status_label: "Wordt uitgevoerd".into(),
+        });
+    }
     let svc = svc_for_approval(&state)?;
     let (id, hash) = {
         let g = state.approval.lock().unwrap_or_else(|p| p.into_inner());
@@ -240,6 +355,19 @@ pub async fn approve(
         let outcome = check_code(s, &code, Instant::now());
         #[cfg(feature = "selftest")]
         crate::selftest::record_report(window.label(), "approve-check", &format!("{outcome:?}"));
+        let locked = if matches!(outcome, CodeCheck::Wrong { .. } | CodeCheck::Exhausted) {
+            wrong_code(&state, &svc)
+        } else {
+            None
+        };
+        if let Some(d) = locked {
+            *g = None;
+            return Err(format!(
+                "Te veel onjuiste codes: goedkeuren in de app is {} minuten geblokkeerd. Er is \
+                 niets verzonden.",
+                minutes(d)
+            ));
+        }
         match outcome {
             CodeCheck::TooSoon => {
                 return Err("Lees het voorstel eerst; probeer het zo opnieuw.".into());
@@ -264,10 +392,16 @@ pub async fn approve(
             }
         }
     };
+    state
+        .approval_executing
+        .store(true, std::sync::atomic::Ordering::SeqCst);
     let report = svc
         .approve_and_execute(&id, &hash, Interface::Gui)
         .await
         .map_err(nl);
+    state
+        .approval_executing
+        .store(false, std::sync::atomic::Ordering::SeqCst);
     #[cfg(feature = "selftest")]
     crate::selftest::record_report(
         window.label(),
@@ -325,6 +459,46 @@ mod tests {
     fn the_right_code_is_accepted_case_insensitively() {
         let mut s = session("KTMR", Duration::from_secs(2));
         assert_eq!(check_code(&mut s, " ktmr ", Instant::now()), CodeCheck::Ok);
+    }
+
+    #[test]
+    fn repeated_wrong_codes_lock_approving_and_the_lock_doubles() {
+        let mut l = Lockout::default();
+        let t0 = Instant::now();
+        for i in 0..(MAX_FAILURES - 1) {
+            assert_eq!(l.record_failure(t0 + Duration::from_secs(i as u64)), None);
+        }
+        assert_eq!(
+            l.record_failure(t0 + Duration::from_secs(10)),
+            Some(FIRST_LOCK)
+        );
+        assert!(l.remaining(t0 + Duration::from_secs(11)).is_some());
+        assert!(
+            l.remaining(t0 + FIRST_LOCK + Duration::from_secs(11))
+                .is_none()
+        );
+        let t1 = t0 + FIRST_LOCK + Duration::from_secs(20);
+        for i in 0..(MAX_FAILURES - 1) {
+            assert_eq!(l.record_failure(t1 + Duration::from_secs(i as u64)), None);
+        }
+        assert_eq!(
+            l.record_failure(t1 + Duration::from_secs(10)),
+            Some(FIRST_LOCK * 2)
+        );
+    }
+
+    #[test]
+    fn old_failures_expire() {
+        let mut l = Lockout::default();
+        let t0 = Instant::now();
+        for i in 0..(MAX_FAILURES - 1) {
+            l.record_failure(t0 + Duration::from_secs(i as u64));
+        }
+        // The next failure comes after the window: no lock.
+        assert_eq!(
+            l.record_failure(t0 + FAILURE_WINDOW + Duration::from_secs(60)),
+            None
+        );
     }
 
     #[test]

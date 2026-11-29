@@ -2,7 +2,9 @@
 body.approval { display: block; overflow: auto; }
 body.approval main { padding: 1.2rem 1.6rem 2rem; max-width: 48rem; margin: 0 auto; }
 body.approval h1 { font-size: 1.3rem; margin: 0 0 .4rem; }
-body.approval .preview { max-height: 22rem; overflow: auto; }
+/* No inner scroll area: the whole proposal is part of the page and is read before the
+   code field below it (security review phase 2b, finding 6). */
+body.approval .preview { max-height: none; overflow: visible; }
 .confirm { display: grid; gap: .6rem; margin-top: 1rem; padding: 1rem; border: 2px solid var(--accent); border-radius: 8px; }
 .confirm input { font: 1.4rem ui-monospace, "Cascadia Mono", monospace; letter-spacing: .3em; text-transform: uppercase; width: 9rem; padding: .3rem .5rem; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--fg); }
 .code { font: 700 1.5rem ui-monospace, "Cascadia Mono", monospace; letter-spacing: .35em; padding: .1rem .4rem; background: var(--sel); border-radius: 4px; }

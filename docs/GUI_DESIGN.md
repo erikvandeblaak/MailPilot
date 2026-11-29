@@ -224,7 +224,8 @@ schone start, en hij zou alleen schijnzekerheid geven. Het restrisico staat in �
 
 - **De goedkeuringssessie leeft in Rust**, nooit in de webview:
   `{action_id, content_hash, code, issued_at, attempts}`.
-  1. `approval_open(action_id)` leest de actie opnieuw en legt de hash vast. Het commando maakt de
+  1. `review_proposal(action_id)` (hoofdvenster) kiest het voorstel en opent het venster;
+     `approval_open()` (goedkeuringsvenster) leest de actie opnieuw en legt de hash vast. Het commando maakt de
      code (de gedeelde generator `mailpilot_core::approval::confirmation_code`, al aanwezig) en
      geeft weer:
      - de actie als platte tekst (`sanitize::visible`, niets weggelaten);
@@ -636,6 +637,35 @@ voorwaarden van § 5.2 en § 5.7. CLAUDE.md is daarop bijgewerkt.
 | Wat gecontroleerd is | Het goedkeuringsvenster opent. Een verkeerde code wordt in Rust geweigerd (`Wrong { attempt: 1 }`), de juiste geaccepteerd. De mail wordt uitgevoerd (`succeeded`) en de wachtrij krimpt. **Precies één bericht, aan de juiste ontvanger, bereikte de nagebootste server**, en verder veranderde daar niets | De knop staat uit. `review_proposal` wordt in Rust geweigerd, er is geen goedkeuringspoging, en de server ontving niets |
 
 Unit-tests: wachttijd, juiste code (hoofdletterongevoelig) en drie onjuiste codes.
+
+## 10f. Onafhankelijke review fase 2b (2026-11-29)
+
+**Geen kritieke bevindingen.** Bevestigd:
+
+- het hoofdvenster kan niet goedkeuren en de code niet verkrijgen;
+- er is geen pad waarlangs iets anders wordt uitgevoerd dan wat getoond is (TOCTOU en wisselen
+  van voorstel gecontroleerd);
+- `GuiUntrusted` wordt overal geweigerd;
+- de MCP-server en de CLI zijn niet veranderd.
+
+Opgelost:
+
+| # | Bevinding | Oplossing |
+|---|---|---|
+| 1 | Tijdens het verzenden kon het venster melden *"er is niets uitgevoerd"* | `approval_executing` in Rust: `approval_status` meldt *"Wordt uitgevoerd"*. De pagina controleert niet zolang ze bezig is |
+| 2 | Geen grens over sessies heen; foute codes stonden niet in de audit | Per proces: na 5 foute codes binnen 10 min is goedkeuren in de app 5 min geblokkeerd, en elke volgende blokkade duurt twee keer zo lang. Audit-events `approval.code_failed` en `approval.locked`. Unit-tests |
+| 3 | Vertrouwen werd eenmalig bepaald, terwijl het goedkeuringsvenster later een eigen webview krijgt | Bij elke goedkeuringsstap wordt de volledige controle herhaald: omgeving en WebView2-beleid |
+| 4 | Het venster sloot ook vanzelf bij een mislukking | Het sluit alleen vanzelf bij `succeeded` |
+| 5 | De schermafbeeldingsbeveiliging werd pas na het tonen gezet | `content_protected` staat op de builder, vóór het tonen |
+| 6 | Een scrollvak kon inhoud verbergen | Er is geen intern scrollvak meer: het hele voorstel staat boven het codeveld |
+| 8, 9, 10 | Sessie bleef bestaan na sluiten; Ctrl+Shift+R; verouderde teksten | De sessie wordt gewist bij het sluiten van het venster. Herladen is volledig geblokkeerd. De teksten zijn bijgewerkt |
+
+Bewust zo gelaten: een gecompromitteerd hoofdvenster kan het goedkeuringsvenster herhaaldelijk
+openen (11). Dat is hinder, maar geen gevaar: het dashboard blijft beschikbaar, en zonder de code
+gebeurt er niets.
+
+Na de oplossingen: UI-zelftest 28/28 (vertrouwd) en 21/21 (beperkt), beveiligingszelftest 14/14 op
+Windows en geslaagd op Linux, 278 tests groen op beide systemen.
 
 ## 11. Wat verandert in bestaande documenten en regels
 

@@ -7,6 +7,7 @@
   const $ = (id) => document.getElementById(id);
   const fullFmt = new Intl.DateTimeFormat('nl-NL', { dateStyle: 'full', timeStyle: 'short' });
   let done = false;
+  let busy = false; // an approval is being executed: never claim otherwise
 
   function msg(text, kind) {
     const m = $('message');
@@ -52,18 +53,22 @@
     if (done) return;
     const btn = $('btn-approve');
     btn.disabled = true;
-    msg('Bezig…');
+    busy = true;
+    msg('Bezig met goedkeuren en uitvoeren… sluit dit venster niet.');
     try {
       const r = await invoke('approve', { code: $('code-input').value });
-      finish(`${r.status_label}. ${r.detail}`, r.status === 'succeeded' ? 'ok' : 'error');
-      setTimeout(() => window.close(), 4000);
+      const ok = r.status === 'succeeded';
+      finish(`${r.status_label}. ${r.detail}`, ok ? 'ok' : 'error');
+      // Only a clear success closes by itself; anything else stays readable.
+      if (ok) setTimeout(() => window.close(), 4000);
     } catch (err) {
       const text = String(err);
       msg(text, 'error');
       $('code-input').value = '';
       $('code-input').focus();
-      if (text.includes('gesloten')) finish(text, 'error');
+      if (text.includes('gesloten') || text.includes('geblokkeerd')) finish(text, 'error');
     } finally {
+      busy = false;
       btn.disabled = false;
     }
   });
@@ -76,15 +81,17 @@
 
   // No reload, print or context menu; Esc does nothing (no accidental decisions).
   document.addEventListener('keydown', (e) => {
-    if ((e.ctrlKey && (e.key === 'r' || e.key === 'p')) || e.key === 'F5') e.preventDefault();
+    const k = (e.key || '').toLowerCase();
+    if ((e.ctrlKey && (k === 'r' || k === 'p')) || e.key === 'F5') e.preventDefault();
   });
   document.addEventListener('contextmenu', (e) => e.preventDefault());
 
   // If the proposal changes, expires or is handled elsewhere, stop offering it.
   setInterval(async () => {
-    if (done) return;
+    if (done || busy) return;
     try {
       const s = await invoke('approval_status');
+      if (done || busy) return;
       if (!s.valid) finish(`Dit voorstel is niet meer geldig (${s.status_label}). Er is niets uitgevoerd vanuit dit venster.`, 'error');
     } catch { /* keep the window; approve re-checks everything */ }
   }, 2000);
