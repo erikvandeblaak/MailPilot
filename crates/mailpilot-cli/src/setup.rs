@@ -68,7 +68,7 @@ pub async fn wizard(svc: Arc<MailService>) -> Result<()> {
     println!();
 
     if term::confirm("Stap 1 — IMAP/SMTP-account toevoegen?")? {
-        add_imap_account(&svc, st).await?;
+        add_imap_account(&svc, st, &crate::args::AccountPreset::default()).await?;
     }
     if term::confirm("Stap 2 — Gmail-account toevoegen?")?
         && let Err(e) = add_gmail_account(&svc, st, None).await
@@ -148,6 +148,34 @@ async fn choose_privacy(svc: &Arc<MailService>) -> Result<()> {
     Ok(())
 }
 
+/// The preset answer if given, otherwise the question with its default.
+fn given_or(given: Option<&str>, label: &str, default: &str) -> Result<String> {
+    match given {
+        Some(v) => {
+            println!("{label}: {}", if v.is_empty() { "(leeg)" } else { v });
+            Ok(v.trim().to_owned())
+        }
+        None => term::prompt_default(label, default),
+    }
+}
+
+/// A preset TLS mode, or the question.
+fn given_tls(given: Option<&str>, label: &str, default: TlsMode) -> Result<TlsMode> {
+    match given.map(|v| v.trim().to_lowercase()) {
+        Some(v) => {
+            println!("{label}: {v}");
+            match v.as_str() {
+                "tls" | "ssl" | "ssl/tls" => Ok(TlsMode::Tls),
+                "starttls" => Ok(TlsMode::Starttls),
+                _ => Err(MailPilotError::validation(
+                    "Kies tls of starttls. Onbeveiligde verbindingen worden niet ondersteund.",
+                )),
+            }
+        }
+        None => ask_tls(label, default),
+    }
+}
+
 fn ask_port(label: &str, default: u16) -> Result<u16> {
     term::prompt_default(label, &default.to_string())?
         .parse()
@@ -171,7 +199,13 @@ fn ask_tls(label: &str, default: TlsMode) -> Result<TlsMode> {
     }
 }
 
-pub async fn add_imap_account(svc: &Arc<MailService>, st: Style) -> Result<AccountId> {
+pub async fn add_imap_account(
+    svc: &Arc<MailService>,
+    st: Style,
+    pre: &crate::args::AccountPreset,
+) -> Result<AccountId> {
+    // Also with every answer given in advance: only a human in a real terminal, outside an AI
+    // agent, adds an account, and the password is always typed by that human.
     term::require_human("Een account toevoegen")?;
     println!("\n{}", st.bold("IMAP/SMTP-ACCOUNT TOEVOEGEN"));
     println!(
@@ -180,7 +214,8 @@ pub async fn add_imap_account(svc: &Arc<MailService>, st: Style) -> Result<Accou
     println!(
         "Protagonist documenteert: IMAP poort 993 (SSL/TLS), SMTP poort 587 (STARTTLS), gebruikersnaam = volledig e-mailadres.\n"
     );
-    let id = AccountId::new(&term::prompt_default(
+    let id = AccountId::new(&given_or(
+        pre.id.as_deref(),
         "Account-id (korte naam)",
         "protagonist",
     )?)?;
@@ -189,20 +224,42 @@ pub async fn add_imap_account(svc: &Arc<MailService>, st: Style) -> Result<Accou
             "Account '{id}' bestaat al."
         )));
     }
-    let email = term::prompt("E-mailadres: ")?.trim().to_owned();
+    let email = match pre.email.as_deref() {
+        Some(e) => {
+            println!("E-mailadres: {e}");
+            e.trim().to_owned()
+        }
+        None => term::prompt("E-mailadres: ")?.trim().to_owned(),
+    };
     MailAddress::outgoing(&email, None)?;
-    let display = term::prompt_default("Weergavenaam in MailPilot", "Protagonist")?;
-    let sender = term::prompt("Afzendernaam (zoals ontvangers die zien): ")?
-        .trim()
-        .to_owned();
-    let imap_host = term::prompt("IMAP-server (bijv. uit het klantenpaneel): ")?
-        .trim()
-        .to_lowercase();
+    let display = given_or(
+        pre.display_name.as_deref(),
+        "Weergavenaam in MailPilot",
+        "Protagonist",
+    )?;
+    let sender = given_or(
+        pre.sender_name.as_deref(),
+        "Afzendernaam (zoals ontvangers die zien)",
+        "",
+    )?;
+    let imap_host = given_or(
+        pre.imap_host.as_deref(),
+        "IMAP-server (bijv. uit het klantenpaneel)",
+        "",
+    )?
+    .to_lowercase();
     if imap_host.is_empty() {
         return Err(MailPilotError::validation("Een IMAP-server is verplicht."));
     }
-    let imap_port = ask_port("IMAP-poort", 993)?;
-    let imap_tls = ask_tls(
+    let imap_port = match pre.imap_port {
+        Some(p) => {
+            println!("IMAP-poort: {p}");
+            p
+        }
+        None => ask_port("IMAP-poort", 993)?,
+    };
+    let imap_tls = given_tls(
+        pre.imap_security.as_deref(),
         "IMAP-beveiliging",
         if imap_port == 993 {
             TlsMode::Tls
@@ -210,9 +267,16 @@ pub async fn add_imap_account(svc: &Arc<MailService>, st: Style) -> Result<Accou
             TlsMode::Starttls
         },
     )?;
-    let smtp_host = term::prompt_default("SMTP-server", &imap_host)?.to_lowercase();
-    let smtp_port = ask_port("SMTP-poort", 587)?;
-    let smtp_tls = ask_tls(
+    let smtp_host = given_or(pre.smtp_host.as_deref(), "SMTP-server", &imap_host)?.to_lowercase();
+    let smtp_port = match pre.smtp_port {
+        Some(p) => {
+            println!("SMTP-poort: {p}");
+            p
+        }
+        None => ask_port("SMTP-poort", 587)?,
+    };
+    let smtp_tls = given_tls(
+        pre.smtp_security.as_deref(),
         "SMTP-beveiliging",
         if smtp_port == 465 {
             TlsMode::Tls
@@ -220,10 +284,16 @@ pub async fn add_imap_account(svc: &Arc<MailService>, st: Style) -> Result<Accou
             TlsMode::Starttls
         },
     )?;
-    let username = term::prompt_default("Gebruikersnaam", &email)?;
-    let signature = term::prompt(
-        "Handtekening (één regel, leeg = geen; later aan te passen in config.toml): ",
-    )?;
+    let username = given_or(pre.username.as_deref(), "Gebruikersnaam", &email)?;
+    let signature = match pre.signature.as_deref() {
+        Some(v) => {
+            println!("Handtekening: {}", if v.is_empty() { "(geen)" } else { v });
+            v.to_owned()
+        }
+        None => term::prompt(
+            "Handtekening (één regel, leeg = geen; later aan te passen in config.toml): ",
+        )?,
+    };
 
     let acc = AccountConfig {
         provider: ProviderKind::ImapSmtp,
@@ -360,7 +430,7 @@ pub async fn accounts(svc: Arc<MailService>, action: Option<AccountsCmd>, g: Glo
             }
             Ok(())
         }
-        AccountsCmd::Add => add_imap_account(&svc, st).await.map(|_| ()),
+        AccountsCmd::Add(preset) => add_imap_account(&svc, st, &preset).await.map(|_| ()),
         AccountsCmd::AddGmail { client_file } => {
             add_gmail_account(&svc, st, client_file).await.map(|_| ())
         }

@@ -58,6 +58,20 @@ Verbinding met protagonist (SMTP, zonder te verzenden) ... OK
 
 De SMTP-test maakt verbinding, start TLS en logt in. Er wordt geen e-mail verzonden.
 
+### Alles in één opdracht
+
+U kunt alle antwoorden vooraf meegeven. Dan typt u alleen nog uw wachtwoord (twee keer, verborgen):
+
+```powershell
+mailpilot accounts add --id protagonist --email naam@uwdomein.example `
+  --display-name Protagonist --sender-name "Uw Naam" `
+  --imap-host servernaam-uit-uw-klantenpaneel.example --imap-port 993 --imap-security tls `
+  --smtp-port 587 --smtp-security starttls --signature ""
+```
+
+Ook zo werkt het alleen in uw eigen terminal, niet vanuit een AI-assistent. Een wachtwoord kan nooit
+als optie worden meegegeven.
+
 ## Controleren
 
 ```

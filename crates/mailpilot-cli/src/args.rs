@@ -149,8 +149,9 @@ pub struct ListArgs {
 pub enum AccountsCmd {
     /// Toon de accounts.
     List,
-    /// Voeg een IMAP/SMTP-account toe (bijv. Protagonist).
-    Add,
+    /// Voeg een IMAP/SMTP-account toe (bijv. Protagonist). Elke vraag kan vooraf worden
+    /// beantwoord met een optie; het wachtwoord typt u altijd zelf.
+    Add(Box<AccountPreset>),
     /// Voeg een Gmail-account toe (OAuth via uw eigen Google Cloud-client; zie docs/GMAIL_SETUP.md).
     AddGmail {
         /// Pad naar het gedownloade OAuth-clientbestand (JSON, type 'Desktop app').
@@ -238,4 +239,46 @@ pub enum InstallTarget {
     Claude,
     /// OpenAI Codex.
     Codex,
+}
+
+/// Antwoorden vooraf voor `mailpilot accounts add`. Wat ontbreekt, wordt gevraagd. Bevat nooit
+/// een wachtwoord: dat typt de gebruiker altijd zelf, verborgen.
+#[derive(Debug, Clone, Default, clap::Args)]
+pub struct AccountPreset {
+    /// Account-id (korte naam, bijv. protagonist).
+    #[arg(long)]
+    pub id: Option<String>,
+    /// E-mailadres.
+    #[arg(long)]
+    pub email: Option<String>,
+    /// Weergavenaam in MailPilot.
+    #[arg(long)]
+    pub display_name: Option<String>,
+    /// Afzendernaam zoals ontvangers die zien.
+    #[arg(long)]
+    pub sender_name: Option<String>,
+    /// IMAP-server.
+    #[arg(long)]
+    pub imap_host: Option<String>,
+    /// IMAP-poort (standaard 993).
+    #[arg(long)]
+    pub imap_port: Option<u16>,
+    /// IMAP-beveiliging: tls of starttls.
+    #[arg(long)]
+    pub imap_security: Option<String>,
+    /// SMTP-server (standaard dezelfde als de IMAP-server).
+    #[arg(long)]
+    pub smtp_host: Option<String>,
+    /// SMTP-poort (standaard 587).
+    #[arg(long)]
+    pub smtp_port: Option<u16>,
+    /// SMTP-beveiliging: tls of starttls.
+    #[arg(long)]
+    pub smtp_security: Option<String>,
+    /// Gebruikersnaam (standaard het e-mailadres).
+    #[arg(long)]
+    pub username: Option<String>,
+    /// Handtekening (één regel; leeg = geen).
+    #[arg(long)]
+    pub signature: Option<String>,
 }
