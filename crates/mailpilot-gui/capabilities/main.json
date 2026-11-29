@@ -15,6 +15,14 @@
     "allow-claude-activity",
     "allow-sync",
     "allow-open-in-terminal",
+    "allow-cancel-action",
+    "allow-propose-mailbox",
+    "allow-propose-send",
+    "allow-draft-delete",
+    "allow-draft-forward",
+    "allow-draft-reply",
+    "allow-draft-save",
+    "allow-drafts",
     "allow-selftest-report"
   ]
 }

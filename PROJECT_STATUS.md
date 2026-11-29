@@ -157,4 +157,8 @@ daar onopgemerkt).
 - Fase 1 (lees-app) klaar: accounts, mappen, lijst, zoeken, leesvenster (platte tekst + signalen),
   wachtrij met herkomst en "Goedkeuren in terminal", Claude-activiteit in gewoon Nederlands, live
   bijwerken. UI-zelftest (`--selftest-ui`, fictieve gegevens): 14/14 op Windows en Linux.
-- De app keurt nog niets goed (fase 2b, na review) en zit nog niet in de installatieprogramma's (fase 3).
+- Fase 2a (schrijven) klaar: nieuw bericht, antwoorden, doorsturen, concepten, voorstellen voor
+  verzenden/archiveren/prullenbak/ongelezen, voorstel intrekken. UI-zelftest 20/20 op Windows en
+  Linux; de nagebootste server ontvangt niets zonder goedkeuring.
+- De app keurt nog niets goed (fase 2b, na onafhankelijke review) en zit nog niet in de
+  installatieprogramma's (fase 3).

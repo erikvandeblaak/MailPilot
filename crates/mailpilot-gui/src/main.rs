@@ -6,6 +6,7 @@
 mod activity;
 mod commands;
 mod commands_list;
+mod drafts;
 mod live;
 mod mailview;
 mod nav;
@@ -92,6 +93,14 @@ fn main() -> ExitCode {
             commands::claude_activity,
             commands::sync,
             commands::open_in_terminal,
+            drafts::drafts,
+            drafts::draft_save,
+            drafts::draft_reply,
+            drafts::draft_forward,
+            drafts::draft_delete,
+            drafts::propose_send,
+            drafts::propose_mailbox,
+            drafts::cancel_action,
             commands::approval_probe,
             commands::selftest_report
         ])

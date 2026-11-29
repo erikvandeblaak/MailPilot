@@ -20,6 +20,8 @@
     selected: -1,
     openId: null,
     pending: [],
+    drafts: [],
+    current: null,          // the opened message (MessageView)
     loading: false,
   };
 
@@ -212,8 +214,22 @@
     let m;
     try { m = await call('read_message', { id }); } catch { return; }
     if (state.openId !== id) return;
+    state.current = m;
     status('');
     const frag = document.createDocumentFragment();
+    const bar = el('div', { cls: 'toolbar', attrs: { role: 'toolbar', 'aria-label': 'Acties' } });
+    const act = (label, title, fn, cls) => {
+      const b = el('button', { cls: 'btn' + (cls ? ' ' + cls : ''), text: label, title, attrs: { type: 'button' } });
+      b.addEventListener('click', fn);
+      bar.appendChild(b);
+    };
+    act('↩ Antwoorden', 'Antwoorden (R)', () => replyTo(false));
+    act('↩↩ Allen antwoorden', 'Allen antwoorden', () => replyTo(true));
+    act('→ Doorsturen', 'Doorsturen (F)', forwardCurrent);
+    act('🗄 Archiveren', 'Archiveren voorstellen (A)', () => proposeMailbox('archive'));
+    act('🗑 Prullenbak', 'Naar prullenbak voorstellen (D)', () => proposeMailbox('trash'), 'danger');
+    act('Markeer ongelezen', 'Als ongelezen markeren voorstellen', () => proposeMailbox('mark_unread'));
+    frag.appendChild(bar);
     frag.appendChild(el('h1', { text: m.subject || '(geen onderwerp)' }));
     for (const s of m.security_signals || []) {
       const sev = String(s.severity || '').toLowerCase();
@@ -250,6 +266,111 @@
     if (row2 && row2.unread) { row2.unread = false; renderMessages(); renderSelection(); }
   }
 
+  // ---------- drafts & compose (phase 2a) ----------
+  async function loadDrafts() {
+    try { state.drafts = await call('drafts'); } catch { state.drafts = []; }
+    const ul = $('drafts');
+    clear(ul);
+    $('drafts-count').textContent = state.drafts.length ? `(${state.drafts.length})` : '';
+    for (const d of state.drafts.slice(0, 30)) {
+      ul.appendChild(navItem(d.subject || '(geen onderwerp)', false, () => compose(d),
+        el('span', { cls: 'count', text: shortDate(d.updated_at) })));
+    }
+  }
+  function field(label, input) {
+    return el('label', {}, el('span', { text: label }), input);
+  }
+  // Compose view for a new message (d = null) or an existing local draft.
+  function compose(d) {
+    state.openId = null;
+    state.current = null;
+    const form = el('form', { cls: 'compose', attrs: { 'aria-label': 'Bericht schrijven' } });
+    const account = el('select', { attrs: { 'aria-label': 'Account' } });
+    for (const a of state.accounts) {
+      const o = el('option', { text: `${a.display_name || a.id} <${a.email}>` });
+      o.value = String(a.id);
+      account.appendChild(o);
+    }
+    if (d) { account.value = d.account; account.disabled = true; }
+    else if (state.account) account.value = state.account;
+    const to = el('input', { attrs: { type: 'text', autocomplete: 'off', placeholder: 'naam@voorbeeld.nl, …' } });
+    const cc = el('input', { attrs: { type: 'text', autocomplete: 'off' } });
+    const subject = el('input', { attrs: { type: 'text', autocomplete: 'off', maxlength: '998' } });
+    const body = el('textarea', { attrs: { spellcheck: 'true', lang: 'nl' } });
+    if (d) {
+      to.value = d.to.join(', ');
+      cc.value = d.cc.join(', ');
+      subject.value = d.subject;
+      body.value = d.body;
+    }
+    let draftId = d ? d.id : null;
+    form.appendChild(el('h1', { text: d ? 'Concept bewerken' : 'Nieuw bericht' }));
+    if (!d) form.appendChild(field('Van', account));
+    else form.appendChild(el('p', { cls: 'muted small', text: `Account: ${d.account}` }));
+    form.appendChild(field('Aan', to));
+    form.appendChild(field('CC', cc));
+    form.appendChild(field('Onderwerp', subject));
+    form.appendChild(body);
+    async function save() {
+      const saved = await call('draft_save', {
+        id: draftId, account: account.value, to: to.value, cc: cc.value,
+        subject: subject.value, body: body.value,
+      });
+      draftId = saved.id;
+      await loadDrafts();
+      return saved;
+    }
+    const bar = el('div', { cls: 'actions' });
+    const bSave = el('button', { cls: 'btn', text: 'Opslaan als concept', attrs: { type: 'button' } });
+    bSave.addEventListener('click', async () => { try { await save(); status('Concept opgeslagen (alleen op deze computer).'); } catch { /* shown */ } });
+    const bSend = el('button', { cls: 'btn primary', text: 'Verzenden voorstellen…', attrs: { type: 'submit' } });
+    const bDel = el('button', { cls: 'btn danger', text: 'Concept verwijderen', attrs: { type: 'button' } });
+    bDel.addEventListener('click', async () => {
+      if (!draftId) { closeReader(); return; }
+      try { await call('draft_delete', { id: draftId }); await loadDrafts(); closeReader(); status('Concept verwijderd.'); } catch { /* shown */ }
+    });
+    const bClose = el('button', { cls: 'btn', text: 'Sluiten', attrs: { type: 'button' } });
+    bClose.addEventListener('click', closeReader);
+    bar.append(bSend, bSave, bDel, bClose);
+    form.appendChild(bar);
+    form.appendChild(el('p', { cls: 'muted small', text:
+      'Verzenden voorstellen verstuurt nog niets: het bericht komt in de wachtrij en wordt pas verzonden nadat u het in de terminal hebt goedgekeurd met de code.' }));
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try {
+        const saved = await save();
+        const v = await call('propose_send', { draftId: saved.id });
+        await loadPending();
+        openAction(v.action_id, 'Het voorstel staat in de wachtrij. Keur het goed in de terminal om te verzenden.');
+      } catch { /* shown */ }
+    });
+    showReader(form);
+    (d ? body : to).focus();
+  }
+  function closeReader() {
+    state.openId = null;
+    state.current = null;
+    clear($('reader'));
+    $('reader').hidden = true;
+    $('reader-empty').hidden = false;
+  }
+  async function replyTo(all) {
+    if (!state.current) return;
+    try { compose(await call('draft_reply', { messageId: state.current.id, replyAll: all })); await loadDrafts(); } catch { /* shown */ }
+  }
+  async function forwardCurrent() {
+    if (!state.current) return;
+    try { compose(await call('draft_forward', { messageId: state.current.id })); await loadDrafts(); } catch { /* shown */ }
+  }
+  async function proposeMailbox(kind) {
+    if (!state.current) return;
+    try {
+      const v = await call('propose_mailbox', { kind, messageIds: [state.current.id] });
+      await loadPending();
+      openAction(v.action_id, 'Voorstel gemaakt. Er verandert pas iets nadat u het in de terminal hebt goedgekeurd.');
+    } catch { /* shown */ }
+  }
+
   // ---------- approval queue ----------
   async function loadPending() {
     try { state.pending = await call('pending'); } catch { state.pending = []; }
@@ -262,10 +383,13 @@
       ul.appendChild(navItem(p.kind_label, false, () => openAction(p.action_id), badge));
     }
   }
-  function openAction(id) {
+  function openAction(id, notice) {
     const p = state.pending.find((x) => x.action_id === id);
     if (!p) { status('Dit voorstel staat niet (meer) in de wachtrij.', true); return; }
+    state.openId = null;
+    state.current = null;
     const frag = document.createDocumentFragment();
+    if (notice) frag.appendChild(el('p', { cls: 'notice', attrs: { role: 'status' }, text: notice }));
     frag.appendChild(el('h1', { text: p.kind_label }));
     frag.appendChild(el('p', {},
       el('span', { cls: 'badge ' + (p.by === 'claude' ? 'claude' : 'you'), text: p.by === 'claude' ? 'Claude' : 'u' }),
@@ -285,7 +409,11 @@
     btn.addEventListener('click', async () => {
       try { await call('open_in_terminal'); status('Terminal geopend: keur daar goed met de code van 4 letters.'); } catch { /* shown */ }
     });
-    frag.appendChild(el('div', { cls: 'actions' }, btn,
+    const bCancel = el('button', { cls: 'btn danger', text: 'Voorstel intrekken', attrs: { type: 'button' } });
+    bCancel.addEventListener('click', async () => {
+      try { await call('cancel_action', { actionId: p.action_id }); await loadPending(); closeReader(); status('Voorstel ingetrokken; er wordt niets uitgevoerd.'); } catch { /* shown */ }
+    });
+    frag.appendChild(el('div', { cls: 'actions' }, btn, bCancel,
       el('span', { cls: 'muted small', text: trusted
         ? 'Er wordt niets verzonden of gewijzigd zonder uw goedkeuring met code in de terminal.'
         : 'Beperkte modus: goedkeuren kan alleen in een eigen terminal.' })));
@@ -337,7 +465,10 @@
     scale = Math.min(1.6, Math.max(0.8, s));
     document.documentElement.style.setProperty('--scale', String(scale));
   }
-  function inField(e) { return e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement; }
+  function inField(e) {
+    return e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement
+      || e.target instanceof HTMLSelectElement;
+  }
   document.addEventListener('keydown', (e) => {
     if (e.ctrlKey && (e.key === '+' || e.key === '=')) { e.preventDefault(); setScale(scale + 0.1); return; }
     if (e.ctrlKey && e.key === '-') { e.preventDefault(); setScale(scale - 0.1); return; }
@@ -354,6 +485,11 @@
     if (e.key === '/') { e.preventDefault(); $('search').focus(); }
     else if (e.key === '?') { $('help').hidden = false; $('help-close').focus(); }
     else if (e.key === 's' || e.key === 'S') { sync(); }
+    else if (e.key === 'n' || e.key === 'N') { if (state.accounts.length) compose(null); }
+    else if (e.key === 'r' || e.key === 'R') { replyTo(false); }
+    else if (e.key === 'f' || e.key === 'F') { forwardCurrent(); }
+    else if (e.key === 'a' || e.key === 'A') { proposeMailbox('archive'); }
+    else if (e.key === 'd' || e.key === 'D') { proposeMailbox('trash'); }
     else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       if (state.messages.length === 0) return;
       e.preventDefault();
@@ -375,6 +511,10 @@
     loadMessages(true);
   });
   $('btn-sync').addEventListener('click', sync);
+  $('btn-new').addEventListener('click', () => {
+    if (state.accounts.length) compose(null);
+    else status('Voeg eerst een account toe: voer in een terminal "mailpilot setup" uit.', true);
+  });
   $('btn-more').addEventListener('click', () => loadMessages(false));
   $('btn-help').addEventListener('click', () => { $('help').hidden = false; $('help-close').focus(); });
   $('help-close').addEventListener('click', () => { $('help').hidden = true; });
@@ -389,6 +529,7 @@
   (async () => {
     try { await loadStatus(); } catch { return; }
     await loadAccounts();
+    await loadDrafts();
     await loadPending();
     await loadActivity();
     if (state.accounts.length === 1) await selectAccount(String(state.accounts[0].id));
@@ -397,6 +538,7 @@
     // activity only; the message list is refreshed on request, so refreshing never writes.
     await listen('db-changed', async () => {
       await loadStatus().catch(() => {});
+      await loadDrafts();
       await loadPending();
       await loadActivity();
     });

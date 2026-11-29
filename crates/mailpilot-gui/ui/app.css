@@ -112,3 +112,15 @@ h2 { font-size: .8rem; text-transform: uppercase; letter-spacing: .04em; color: 
   .layout { grid-template-columns: 12rem 1fr; }
   .reader { grid-column: 1 / -1; border-top: 1px solid var(--line); }
 }
+
+/* Phase 2a: actions and compose */
+.toolbar { display: flex; gap: .4rem; flex-wrap: wrap; margin: 0 0 .8rem; }
+.compose { display: grid; gap: .5rem; max-width: 52rem; }
+.compose label { display: grid; grid-template-columns: 6rem 1fr; align-items: center; gap: .6rem; }
+.compose input, .compose select, .compose textarea {
+  font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--line);
+  border-radius: 6px; padding: .4rem .6rem; width: 100%;
+}
+.compose textarea { min-height: 18rem; resize: vertical; line-height: 1.55; }
+.notice { padding: .6rem .8rem; border-radius: 6px; background: var(--sel); margin: .6rem 0; }
+.btn.danger { color: var(--high-fg); }

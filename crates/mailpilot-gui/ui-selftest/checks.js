@@ -29,6 +29,30 @@ window.addEventListener('DOMContentLoaded', () => {
       if (first) { first.click(); await wait(800); }
       await R('ui-action-preview', document.querySelector('#reader .preview') ? 'yes' : 'no');
       await R('ui-chip-mode', document.getElementById('chip-mode').textContent);
+
+      // Phase 2a: reply -> propose send; archive proposal; withdraw it. Nothing may be sent.
+      const offer = q('#messages li').find((li) => li.textContent.includes('Offerte dakwerk'));
+      if (offer) { offer.click(); await wait(1500); }
+      const btn = (t) => q('#reader button').find((b) => b.textContent.includes(t));
+      const reply = btn('Antwoorden');
+      if (reply) { reply.click(); await wait(1500); }
+      const subj = document.querySelector('#reader .compose input[maxlength]');
+      await R('ui-reply-subject', subj ? subj.value : '');
+      const ta = document.querySelector('#reader .compose textarea');
+      if (ta) ta.value = 'Beste Jan,\nAkkoord met de offerte.' + ta.value;
+      const send = btn('Verzenden voorstellen');
+      if (send) { send.click(); await wait(2000); }
+      await R('ui-after-send-notice', (document.querySelector('#reader .notice') || {}).textContent || '');
+      await R('ui-pending-after-send', q('#pending li').length);
+      await R('ui-drafts', q('#drafts li').length);
+      if (offer) { offer.click(); await wait(1500); }
+      const arch = btn('Archiveren');
+      if (arch) { arch.click(); await wait(1500); }
+      await R('ui-pending-after-archive', q('#pending li').length);
+      const cancel = btn('Voorstel intrekken');
+      if (cancel) { cancel.click(); await wait(1500); }
+      await R('ui-pending-after-cancel', q('#pending li').length);
+      await R('ui-status-after-cancel', document.getElementById('status').textContent);
       await R('ui-done', 'yes');
     } catch (e) {
       await R('ui-error', e && e.stack ? e.stack : e);

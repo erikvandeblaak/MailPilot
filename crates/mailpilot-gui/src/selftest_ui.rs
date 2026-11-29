@@ -5,12 +5,15 @@
 use mailpilot_app::service::MailService;
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 use tauri::AppHandle;
 
 /// The check script, added to the main window as an initialization script in this mode only.
 pub const CHECKS_JS: &str = include_str!("../ui-selftest/checks.js");
+
+/// The simulated provider's state, to verify afterwards that nothing reached the server.
+static MOCK: OnceLock<Arc<Mutex<mailpilot_app::testkit::MockState>>> = OnceLock::new();
 
 /// Hostile subject: if the page ever assigned it as HTML, the handler would set `__mp`.
 pub const HOSTILE_SUBJECT: &str = "<img src=x onerror=\"window.__mp=1\">Factuur 2026";
@@ -25,6 +28,7 @@ pub fn service(home: &Path) -> Arc<MailService> {
     let mut cfg = mailpilot_app::config::Config::default();
     cfg.security.mode = SecurityMode::Approval;
     let (svc, state) = testkit::service(cfg, home);
+    let _ = MOCK.set(state.clone());
     let svc = Arc::new(svc);
     let Ok(acct) = AccountId::new("prot") else {
         return svc;
@@ -162,6 +166,45 @@ pub fn evaluate() -> (bool, Value) {
             activity.clone(),
         ),
         (
+            "ui_reply_opens_compose_with_re_subject",
+            r("ui-reply-subject") == "Re: Offerte dakwerk",
+            r("ui-reply-subject"),
+        ),
+        (
+            "ui_send_becomes_a_proposal",
+            r("ui-pending-after-send") == "2" && r("ui-after-send-notice").contains("wachtrij"),
+            format!(
+                "{} | {}",
+                r("ui-pending-after-send"),
+                r("ui-after-send-notice")
+            ),
+        ),
+        (
+            "ui_draft_listed",
+            r("ui-drafts").parse::<u32>().unwrap_or(0) >= 1,
+            r("ui-drafts"),
+        ),
+        (
+            "ui_archive_becomes_a_proposal",
+            r("ui-pending-after-archive") == "3",
+            r("ui-pending-after-archive"),
+        ),
+        (
+            "ui_proposal_can_be_withdrawn",
+            r("ui-pending-after-cancel") == "2"
+                && r("ui-status-after-cancel").contains("ingetrokken"),
+            format!(
+                "{} | {}",
+                r("ui-pending-after-cancel"),
+                r("ui-status-after-cancel")
+            ),
+        ),
+        (
+            "ui_nothing_reached_the_server",
+            nothing_sent(),
+            sent_summary(),
+        ),
+        (
             "ui_mode_chip_shown",
             !r("ui-chip-mode").is_empty(),
             r("ui-chip-mode"),
@@ -176,10 +219,40 @@ pub fn evaluate() -> (bool, Value) {
     (ok, value)
 }
 
+fn nothing_sent() -> bool {
+    MOCK.get().is_some_and(|m| {
+        m.lock()
+            .map(|s| {
+                s.sent.is_empty()
+                    && s.sent_copies.is_empty()
+                    && !s.calls.iter().any(|c| {
+                        let c = c.to_ascii_lowercase();
+                        c.contains("send")
+                            || c.contains("move")
+                            || c.contains("archive")
+                            || c.contains("trash")
+                            || c.contains("flag")
+                            || c.contains("expunge")
+                    })
+            })
+            .unwrap_or(false)
+    })
+}
+
+fn sent_summary() -> String {
+    MOCK.get()
+        .and_then(|m| {
+            m.lock()
+                .ok()
+                .map(|s| format!("sent={} calls={:?}", s.sent.len(), s.calls))
+        })
+        .unwrap_or_default()
+}
+
 /// Waits for the checks, prints the report and closes the app.
 pub fn finish_later(app: AppHandle, out_dir: PathBuf) {
     std::thread::spawn(move || {
-        std::thread::sleep(Duration::from_secs(14));
+        std::thread::sleep(Duration::from_secs(30));
         let (ok, report) = evaluate();
         let text = serde_json::to_string_pretty(&report).unwrap_or_default();
         println!("{text}");

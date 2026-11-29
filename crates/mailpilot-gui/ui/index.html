@@ -16,6 +16,7 @@
     <div class="chips">
       <span id="chip-mode" class="chip" title="Beveiligingsmodus"></span>
       <span id="chip-privacy" class="chip" title="Privacyprofiel voor AI-assistenten"></span>
+      <button id="btn-new" class="btn primary" type="button" title="Nieuw bericht (N)">✎ Nieuw bericht</button>
       <button id="btn-sync" class="btn" type="button" title="Nieuwe e-mail ophalen (S)">⟳ Synchroniseren</button>
       <button id="btn-help" class="btn icon" type="button" title="Sneltoetsen (?)" aria-label="Sneltoetsen">?</button>
     </div>
@@ -26,6 +27,10 @@
       <section>
         <h2>Accounts</h2>
         <ul id="accounts" class="nav-list"></ul>
+      </section>
+      <section>
+        <h2>Concepten <span id="drafts-count" class="count"></span></h2>
+        <ul id="drafts" class="nav-list"></ul>
       </section>
       <section>
         <h2>Wacht op goedkeuring <span id="pending-count" class="count"></span></h2>
@@ -62,7 +67,7 @@
 
   <footer class="statusbar">
     <span id="status" aria-live="polite"></span>
-    <span class="muted">/ zoeken · S synchroniseren · ↑↓ kiezen · Enter openen · ? help</span>
+    <span class="muted">N nieuw · R antwoorden · / zoeken · S synchroniseren · ? help</span>
   </footer>
 
   <div id="help" class="overlay" role="dialog" aria-modal="true" aria-labelledby="help-title" hidden>
@@ -70,6 +75,11 @@
       <h2 id="help-title">Sneltoetsen</h2>
       <dl class="keys">
         <dt>/</dt><dd>Zoeken</dd>
+        <dt>N</dt><dd>Nieuw bericht</dd>
+        <dt>R</dt><dd>Antwoorden op het geopende bericht</dd>
+        <dt>F</dt><dd>Doorsturen</dd>
+        <dt>A</dt><dd>Archiveren voorstellen</dd>
+        <dt>D</dt><dd>Naar prullenbak voorstellen</dd>
         <dt>S</dt><dd>Synchroniseren</dd>
         <dt>↑ ↓</dt><dd>Vorig / volgend bericht</dd>
         <dt>Enter</dt><dd>Bericht openen</dd>
@@ -77,8 +87,9 @@
         <dt>Ctrl + / Ctrl −</dt><dd>Tekst groter / kleiner</dd>
         <dt>?</dt><dd>Deze hulp</dd>
       </dl>
-      <p class="muted small">Goedkeuren gebeurt in deze versie in de terminal: kies een voorstel in
-        de wachtrij en klik op <em>Goedkeuren in terminal</em>.</p>
+      <p class="muted small">Verzenden, archiveren en verwijderen zijn altijd eerst een
+        <em>voorstel</em>. U keurt het goed in de terminal: kies het voorstel in de wachtrij en klik
+        op <em>Goedkeuren in terminal</em>.</p>
       <button id="help-close" class="btn" type="button">Sluiten</button>
     </div>
   </div>

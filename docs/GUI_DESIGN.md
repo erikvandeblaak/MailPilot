@@ -421,7 +421,7 @@ alleen-lezen, het privacyprofiel geldt, met een rode balk *"Beperkte modus: …"
 |---|---|---|
 | **0 — spike** ✓ | Kale app op Windows en Mint. Bewijzen: (a) capabilities per venster en de drielijstentest; (b) sandbox-frame via `mailview` zonder IPC en zonder script; (c) CSP met nonces werkt met `withGlobalTauri` zonder bundler; (d) de omgevingscontroles; (e) `incognito` en `data_directory`; (f) navigatieslot | Elk punt aangetoond met een test of een gedocumenteerde meting, op beide systemen |
 | **1 — lees-app** ✓ | `Interface::Gui`/`GuiUntrusted` met `trusted_view`; accounts, mappen, lijst, lezen (platte tekst, signalen, links); Claude-activiteit; wachtrij met "Goedkeuren in terminal"; live bijwerken; één instantie per datamap | U kunt mail lezen en ziet wat Claude doet; alle tests groen op Windows en Linux |
-| **2a — schrijven** | Concepten, schrijfvenster, voorstellen (antwoorden, doorsturen, archiveren, prullenbak); goedkeuren nog in de terminal | Eind-tot-eind: voorstel uit de app → goedkeuren in de terminal → verzonden naar de nagebootste server |
+| **2a — schrijven** ✓ | Concepten, schrijfvenster, voorstellen (antwoorden, doorsturen, archiveren, prullenbak); goedkeuren nog in de terminal | Eind-tot-eind: voorstel uit de app → goedkeuren in de terminal → verzonden naar de nagebootste server |
 | **2b — goedkeuren in de app** | Pas na een **onafhankelijke beveiligingsreview** van fase 0–2a: venster `approval`, sessie in Rust, `may_approve` voor `Gui`, CLAUDE.md bijgewerkt | Review zonder open kritieke of belangrijke bevindingen |
 | **3 — afronding** | "Toon opmaak" (ammonia + `mailview`), sync-interval (configsleutel), installatieprogramma's, documentatie, THREAT_MODEL | Pakketten gebouwd en getest |
 | **4 — optioneel** | Windows Hello / polkit vóór verzenden | — |
@@ -520,6 +520,47 @@ De beveiligingszelftest van fase 0 slaagt nog steeds op beide systemen.
 - De app zit **nog niet in de installatieprogramma's**. Dat gebeurt in fase 3, zoals gepland.
 - Niet getest: een echte mailserver in de app, een schermlezer, en een echte Mint-desktop (alleen
   WSLg).
+
+## 10c. Resultaten fase 2a (2026-11-29)
+
+**Wat erin zit:**
+
+- **Schrijven:** een schrijfweergave voor een nieuw bericht (N), om te antwoorden (R, en allen
+  antwoorden) en om door te sturen (F). Velden: Van, Aan, CC, Onderwerp en tekst; de handtekening
+  staat in de tekst.
+- **Concepten:** een lijst met concepten. Een concept wordt lokaal opgeslagen of verwijderd, nooit
+  bij de provider.
+- **Voorstellen:**
+  - *Verzenden voorstellen*: het bericht gaat met de herkomst *door u* in de wachtrij;
+  - archiveren (A), prullenbak (D) en als ongelezen markeren;
+  - een voorstel intrekken.
+- **Goedkeuren** gebeurt nog steeds in de terminal: de app maakt alleen voorstellen.
+- **Rust-laag** (`drafts.rs`):
+  - alleen bekende acties (`archive`, `trash`, `mark_read`, `mark_unread`);
+  - 1–500 berichten per voorstel;
+  - lengtegrenzen;
+  - ontvangers worden gesplitst op `,` en `;`;
+  - de controle zelf zit in `MailService`.
+- **Herkomst:** een voorstel van een app die vanuit een agent is gestart (`GuiUntrusted`), krijgt
+  het **Claude**-label.
+
+**Gemeten met `--selftest-ui`:**
+
+- antwoorden opent de schrijfweergave met *"Re: Offerte dakwerk"*;
+- *Verzenden voorstellen* geeft 2 voorstellen in de wachtrij, met uitleg;
+- archiveren geeft 3 voorstellen; intrekken brengt het terug naar 2;
+- **de nagebootste server ontving niets**: geen verzending, verplaatsing of markering, ook niet bij
+  het openen van berichten.
+
+**Resultaat: 20/20 op Windows 11 en Ubuntu 24.04**, vertrouwd en beperkt.
+
+**Bewust nog niet gebouwd:**
+
+- systeemmeldingen;
+- één instantie per datamap. Meerdere vensters zijn veilig, omdat de database WAL en
+  vergelijken-en-vervangen gebruikt.
+
+Beide volgen samen met het goedkeuringsvenster (fase 2b).
 
 ## 11. Wat verandert in bestaande documenten en regels
 

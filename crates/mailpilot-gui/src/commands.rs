@@ -28,7 +28,7 @@ pub struct AppState {
 }
 
 impl AppState {
-    fn svc(&self) -> Result<&Arc<MailService>, String> {
+    pub(crate) fn svc(&self) -> Result<&Arc<MailService>, String> {
         self.svc.as_ref().ok_or_else(|| {
             self.open_error
                 .clone()
@@ -154,7 +154,11 @@ pub fn pending(state: State<'_, AppState>) -> Result<Vec<PendingItem>, String> {
         .filter_map(|a| {
             svc.action_view_for(a, state.iface).map(|view| PendingItem {
                 view,
-                by: if matches!(a.requested_by, Interface::Mcp | Interface::Automation) {
+                // An app started from an agent counts as the agent.
+                by: if matches!(
+                    a.requested_by,
+                    Interface::Mcp | Interface::Automation | Interface::GuiUntrusted
+                ) {
                     "claude"
                 } else {
                     "you"

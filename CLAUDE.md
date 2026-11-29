@@ -94,7 +94,7 @@ wijzigingen in `#[cfg(unix)]`-code, paden, rechten of de sleutelbos.
 - `crates/mailpilot-tui` — terminaldashboard (ratatui); getest met TestBackend, nog niet in een echte
   terminal geverifieerd
 - `crates/mailpilot-gui` — grafische app (Tauri 2, binary `mailpilot-gui`), in opbouw volgens
-  `docs/GUI_DESIGN.md` en ADR 0008. Fase 0 en 1 klaar (lees-app; zelftests `--selftest` en
+  `docs/GUI_DESIGN.md` en ADR 0008. Fase 0, 1 en 2a klaar (lezen, schrijven en voorstellen; zelftests `--selftest` en
   `--selftest-ui`, alleen met feature `selftest`); de app keurt nog **niets** goed. Linux-bouw vraagt `libwebkit2gtk-4.1-dev`
 - `docs/` — gebruikers- en ontwerpdocumentatie, `docs/adr/` — beslissingen
 - `scripts/` — `linux-check.ps1`; installatiescripts in `scripts/windows/` en `scripts/linux/`
