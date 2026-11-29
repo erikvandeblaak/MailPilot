@@ -50,7 +50,29 @@ De sleutelbos beschermt tegen andere gebruikers en tegen het lezen van bestanden
 programma's die onder uw eigen account draaien terwijl de sleutelbos ontgrendeld is. Zie
 [../SECURITY.md](../SECURITY.md).
 
-## Installatiescript
+## Debian-pakket (aanbevolen voor Linux Mint 22)
+
+```bash
+sudo apt install ./mailpilot_<versie>_amd64.deb
+```
+
+Het pakket bevat `/usr/bin/mailpilot`, een menu-item *MailPilot* (opent het dashboard in een
+terminal), het pictogram en de handleidingen in `/usr/share/doc/mailpilot/`. Afhankelijkheden:
+`libc6 (>= 2.39)` — dus **Linux Mint 22 of nieuwer** (Ubuntu 24.04-basis); Linux Mint 21 wordt met
+dit pakket niet ondersteund. `gnome-keyring` wordt aanbevolen (standaard aanwezig op Mint) voor de
+opslag van wachtwoorden.
+
+Verwijderen: `sudo apt remove mailpilot`. Uw gegevens in `~/.config/mailpilot` en
+`~/.local/share/mailpilot` en de wachtwoorden in de sleutelbos blijven bewaard; verwijder die
+desgewenst zelf (of gebruik `scripts/linux/install.sh --uninstall`, dat daarvoor apart om
+bevestiging vraagt).
+
+Getest (2026-11-29, Ubuntu 24.04 in WSL, zonder sudo): pakketmetadata en -inhoud, installeren en
+verwijderen met `dpkg` in een aparte root (alle bestanden weer weg, gebruikersgegevens onaangeroerd),
+`mailpilot version`, `doctor` en de MCP-server vanuit het geïnstalleerde pakket. **Niet getest op een
+echte Linux Mint-desktop** (menu-item, pictogram en GNOME Keyring).
+
+## Installatiescript (alternatief, tar.gz)
 
 Het script `scripts/linux/install.sh` staat in de repository. Het is niet op een echte
 Linux Mint-installatie geverifieerd. U voert het uit vanuit de hoofdmap van de repository:

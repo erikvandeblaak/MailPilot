@@ -33,3 +33,30 @@ mailpilot-gmail = { version = "0.1.0", path = "../mailpilot-gmail" }
 
 [lints]
 workspace = true
+
+# Debian/Ubuntu/Linux Mint package (built with `cargo deb -p mailpilot-cli`, see scripts/linux/package.sh).
+[package.metadata.deb]
+name = "mailpilot"
+maintainer = "Erik van de Blaak <https://www.vandeblaak.com>"
+copyright = "2026, Erik van de Blaak"
+license-file = ["../../LICENSE", "0"]
+extended-description = """\
+MailPilot is a terminal e-mail client (IMAP/SMTP and Gmail) with a secure MCP server for \
+Claude Code and OpenAI Codex. AI clients can read, summarise and prepare replies, but every \
+send or mailbox change requires your explicit approval in MailPilot itself. Dutch user \
+interface. Passwords are stored in the Secret Service (e.g. GNOME Keyring)."""
+section = "mail"
+priority = "optional"
+depends = "$auto"
+recommends = "gnome-keyring"
+assets = [
+    ["target/release/mailpilot", "usr/bin/", "755"],
+    ["../../packaging/linux/mailpilot.desktop", "usr/share/applications/", "644"],
+    ["../../packaging/linux/mailpilot.png", "usr/share/icons/hicolor/256x256/apps/", "644"],
+    ["../../README.md", "usr/share/doc/mailpilot/", "644"],
+    ["../../docs/USER_GUIDE.md", "usr/share/doc/mailpilot/", "644"],
+    ["../../docs/INSTALLATION_LINUX.md", "usr/share/doc/mailpilot/", "644"],
+    ["../../docs/PROTAGONIST_SETUP.md", "usr/share/doc/mailpilot/", "644"],
+    ["../../docs/GMAIL_SETUP.md", "usr/share/doc/mailpilot/", "644"],
+    ["../../docs/TROUBLESHOOTING.md", "usr/share/doc/mailpilot/", "644"],
+]

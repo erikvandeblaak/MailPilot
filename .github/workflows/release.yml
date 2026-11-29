@@ -3,7 +3,9 @@
 #
 # Output: one workflow artifact with
 #   mailpilot-<version>-windows-x86_64.zip
+#   mailpilot-<version>-setup.exe              (NSIS installer; NSIS is preinstalled on windows-latest)
 #   mailpilot-<version>-linux-x86_64.tar.gz
+#   mailpilot_<version>_amd64.deb             (Linux Mint 22 / Ubuntu 24.04 and newer)
 #   SHA256SUMS.txt
 #
 # Nothing is published and nothing is signed: no publishing secrets, no auto-updater. Download
@@ -51,13 +53,17 @@ jobs:
           $tag = $env:REF_NAME.TrimStart('v')
           if ($tag -notmatch '^\d+\.\d+\.\d+$') { throw "tag v$tag is not vX.Y.Z" }
           if ($cargo -ne $tag) { throw "tag $tag, Cargo.toml $cargo" }
-      - name: Package
+      - name: Package (zip + installer)
         shell: pwsh
-        run: ./scripts/windows/package.ps1
+        run: |
+          ./scripts/windows/package.ps1
+          if (-not (Test-Path dist/mailpilot-*-setup.exe)) { throw 'setup.exe was not built (NSIS missing?)' }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: package-windows
-          path: dist/*.zip
+          path: |
+            dist/*.zip
+            dist/*-setup.exe
           if-no-files-found: error
 
   linux:
@@ -79,12 +85,18 @@ jobs:
             echo "tag $REF_NAME, Cargo.toml $cargo_version" >&2
             exit 1
           fi
-      - name: Package
-        run: bash scripts/linux/package.sh
+      - name: Install cargo-deb
+        run: cargo install cargo-deb --locked --version 3.8.0
+      - name: Package (tar.gz + .deb)
+        run: |
+          bash scripts/linux/package.sh
+          ls dist/mailpilot_*_amd64.deb
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: package-linux
-          path: dist/*.tar.gz
+          path: |
+            dist/*.tar.gz
+            dist/*.deb
           if-no-files-found: error
 
   checksums:
@@ -104,11 +116,11 @@ jobs:
         run: |
           mkdir release
           gh run download "$RUN_ID" --name package-windows --name package-linux --dir tmp
-          find tmp -type f \( -name '*.zip' -o -name '*.tar.gz' \) -exec mv {} release/ \;
+          find tmp -type f \( -name '*.zip' -o -name '*.tar.gz' -o -name '*-setup.exe' -o -name '*.deb' \) -exec mv {} release/ \;
       - name: SHA256SUMS
         working-directory: release
         run: |
-          test "$(ls | wc -l)" -eq 2
+          test "$(ls | wc -l)" -eq 4
           sha256sum -- * > SHA256SUMS.txt
           sha256sum -c SHA256SUMS.txt
           cat SHA256SUMS.txt

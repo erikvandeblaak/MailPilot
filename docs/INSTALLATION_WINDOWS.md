@@ -16,7 +16,40 @@ kant-en-klare of ondertekende installatiebestanden.
 
 Optioneel: Claude Code en/of Codex, als u MailPilot met een AI-assistent wilt gebruiken.
 
-## Installatiescript
+## Installatieprogramma (aanbevolen)
+
+`mailpilot-<versie>-setup.exe` installeert MailPilot **alleen voor uw Windows-account**; er zijn
+geen beheerdersrechten nodig.
+
+| Onderdeel | Standaard | Wat het doet |
+|---|---|---|
+| MailPilot | altijd | Programma in `%LOCALAPPDATA%\Programs\MailPilot`, Startmenu-map *MailPilot* (Dashboard, Setup, Doctor, Handleiding), vermelding onder *Instellingen > Apps* |
+| Toevoegen aan PATH | aan | Voegt de installatiemap toe aan uw **gebruikers**-PATH, zodat `mailpilot` in elke nieuwe terminal werkt (nodig voor `mailpilot install claude/codex`) |
+| Snelkoppeling op het bureaublad | uit | Snelkoppeling naar het dashboard |
+
+Na de installatie: open een **nieuwe** terminal en voer `mailpilot setup` uit.
+
+Stil installeren (bijv. voor beheer): `mailpilot-<versie>-setup.exe /S` — met `/NOPATH` blijft het
+PATH ongewijzigd, met `/D=<map>` (als laatste argument) kiest u een andere map.
+
+**Verwijderen** via *Instellingen > Apps > MailPilot* of het Startmenu. Het programma, de
+snelkoppelingen en de PATH-vermelding worden verwijderd. Uw configuratie, lokale database en de
+wachtwoorden in Windows Referentiebeheer blijven **bewaard**, tenzij u in het verwijderprogramma
+expliciet *"Ook mijn MailPilot-gegevens en opgeslagen wachtwoorden verwijderen"* aanvinkt. Een
+stille verwijdering (`uninstall.exe /S`) verwijdert nooit gegevens. Uw e-mail bij de provider wordt
+nooit aangeraakt.
+
+Het installatieprogramma is **niet digitaal ondertekend**; Windows SmartScreen kan daarom een
+waarschuwing tonen ("Meer info" > "Toch uitvoeren"). Controleer de download met
+`SHA256SUMS.txt` (`Get-FileHash mailpilot-<versie>-setup.exe`).
+
+Getest (2026-11-29, Windows 11): installeren met en zonder PATH, opnieuw installeren over een
+bestaande installatie (geen dubbele PATH-vermelding), een installatiemap met spaties en haakjes,
+stil verwijderen (map, Startmenu, registervermelding en PATH-vermelding weg; PATH exact hersteld;
+gegevens bewaard) en het verwijderscript voor gegevens (alleen exacte MailPilot-vermeldingen in
+Referentiebeheer). De grafische schermen van het installatieprogramma zijn niet geautomatiseerd getest.
+
+## Installatiescript (alternatief, zip)
 
 Het script `scripts/windows/install.ps1` staat in de repository; het is bij het bijwerken van
 deze documentatie niet opnieuw uitgeprobeerd. U voert het uit vanuit de hoofdmap van de repository:

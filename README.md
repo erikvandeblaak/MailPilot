@@ -54,6 +54,7 @@ MailPilot is geen sandbox. Lees [SECURITY.md](SECURITY.md) voor wat wel en niet 
 | Logbestand `logs/mailpilot.log` in de datamap | ja | nee | nee |
 | Bijlagen openen, opslaan, meesturen of doorsturen | nee | — | — |
 | Concepten opslaan bij de provider | niet beschikbaar via CLI, dashboard of MCP | — | — |
+| Installatieprogramma Windows (`setup.exe`, NSIS) en Debian-pakket (`.deb`, Linux Mint 22+) | ja | installatie/verwijdering getest op Windows 11; `.deb` getest met dpkg in WSL | nog niet op een echte Mint-desktop |
 | Installatiescripts (`scripts/windows/install.ps1`, `scripts/linux/install.sh`) | aanwezig in de repository | nee | nee |
 
 ## Screenshots

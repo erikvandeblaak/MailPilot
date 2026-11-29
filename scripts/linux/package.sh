@@ -36,7 +36,7 @@ files=("$name.tar.gz")
 # Optional .deb: only when cargo-deb is already installed (never installed by this script).
 if cargo deb --version >/dev/null 2>&1; then
     deb="mailpilot_${version}_amd64.deb"
-    if cargo deb -p mailpilot-cli --no-build --output "$out/$deb"; then
+    if cargo deb -p mailpilot-cli --no-build --no-strip --output "$out/$deb"; then
         files+=("$deb")
     else
         rm -f "$out/$deb"
