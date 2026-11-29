@@ -129,7 +129,16 @@ daar onopgemerkt).
 - GitHub: `https://github.com/erikvandeblaak/MailPilot` — **privé** aangemaakt (zichtbaarheid is
   een keuze van de eigenaar; openbaar maken kan via Settings).
 - CI op GitHub (run #1, commit df5e600): cargo deny ✓, gitleaks "No leaks detected" ✓,
-  `rust (ubuntu-24.04)` ✓ (fmt, clippy, tests, release build in 8m55s); Windows-job zie Actions.
+  `rust (ubuntu-24.04)` ✓ en `rust (windows-latest)` ✓ (fmt, clippy, tests, release build); op de
+  Windows-runner (zonder TLS-interceptie) draaiden ook de IMAP-protocoltests volledig. CI #4 en #5 ✓.
+- Release-proefrun (`workflow_dispatch`, run #2, commit 933470f) ✓: CI, Windows-pakket (zip +
+  setup.exe, NSIS 3.13 via Chocolatey vastgepind), Linux-pakket (tar.gz + .deb), SHA256SUMS
+  gecontroleerd. Proefrun #1 faalde terecht: windows-latest bevat geen NSIS meer.
+- Onafhankelijke review van de installers: 5 defecten gevonden en opgelost (PATH ruw in het register
+  i.p.v. via .NET dat %VAR% uitvouwt en het type wijzigt; 'al in PATH' niet meer geclaimd; cmdkey
+  op Nederlandstalige Windows; zichtbare fouten bij gegevensverwijdering; bureaubladsnelkoppeling
+  alleen als zelf gemaakt). Open: Maintainer van het .deb heeft geen e-mailadres (Debian-eis),
+  geen manpage, `ci.yml` gebruikt niet-vastgepinde action-tags.
 - Windows: `mailpilot-<versie>-setup.exe` (NSIS, per gebruiker). HT op Windows 11: installeren
   met/zonder PATH, herinstallatie, pad met spaties/haakjes, stil verwijderen (alles weg, PATH
   exact hersteld, gegevens bewaard), gegevensverwijderscript (PS 5.1 en 7). Grafische schermen
