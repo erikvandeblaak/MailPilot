@@ -77,6 +77,25 @@ pub fn service(home: &Path) -> Arc<MailService> {
     if let Ok(mut st) = state.lock() {
         st.folders.insert("INBOX".into(), msgs);
     }
+    // New mail arriving while the app is open (checked by "ui_new_mail_appears_by_itself").
+    let late = testkit::message(
+        &acct,
+        "INBOX",
+        4,
+        "collega@client.example",
+        "Nieuw na de start",
+        "Dit bericht kwam binnen terwijl de app openstond.",
+        0,
+    );
+    let st2 = state.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_secs(35));
+        if let Ok(mut st) = st2.lock()
+            && let Some(inbox) = st.folders.get_mut("INBOX")
+        {
+            inbox.push(late);
+        }
+    });
     let draft = svc.create_draft(
         &acct,
         mailpilot_app::service::DraftInput {
@@ -185,6 +204,11 @@ pub fn evaluate(trusted: bool) -> (bool, Value) {
             activity.contains("Claude las een bericht")
                 && activity.contains("Claude maakte een voorstel"),
             activity.clone(),
+        ),
+        (
+            "ui_new_mail_appears_by_itself",
+            r("ui-auto-refresh") == "yes",
+            r("ui-auto-refresh"),
         ),
         (
             "ui_mode_chip_shown",
@@ -423,7 +447,7 @@ fn sent_summary() -> String {
 /// Waits for the checks, prints the report and closes the app.
 pub fn finish_later(app: AppHandle, out_dir: PathBuf, trusted: bool) {
     std::thread::spawn(move || {
-        std::thread::sleep(Duration::from_secs(66));
+        std::thread::sleep(Duration::from_secs(74));
         let (ok, report) = evaluate(trusted);
         let text = serde_json::to_string_pretty(&report).unwrap_or_default();
         println!("{text}");

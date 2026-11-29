@@ -164,8 +164,46 @@
     }
     return 'Inbox · alle accounts';
   }
+  // New mail appears by itself: the first page of the list is fetched again quietly every
+  // two minutes while the window is visible, and when the user comes back to the window.
+  // The selection is kept; pages loaded with "Meer laden" are left alone. Fetching the list
+  // updates the metadata cache, but `db-changed` never reloads the list, so no loop.
+  let lastListLoad = Date.now();
+  async function refreshQuietly() {
+    if (state.loading || state.accounts.length === 0 || state.messages.length > 50) return;
+    const keep = state.messages[state.selected] ? state.messages[state.selected].id : null;
+    state.loading = true;
+    try {
+      const r = await invoke('list_messages', {
+        account: state.account, folder: state.folder, text: state.text || null,
+        unreadOnly: false, cursor: null,
+      });
+      const before = new Set(state.messages.map((m) => m.id));
+      const fresh = r.messages.filter((m) => !before.has(m.id)).length;
+      state.messages = r.messages;
+      const c = (r.next_cursors || []).find(([acc]) => acc === state.account);
+      state.cursor = state.account && c ? c[1] : null;
+      state.selected = keep ? state.messages.findIndex((m) => m.id === keep) : -1;
+      $('list-status').textContent = (fresh ? `${fresh} nieuw · ` : '')
+        + `${state.messages.length} berichten · bijgewerkt ${timeFmt.format(new Date())}`;
+    } catch { /* a quiet refresh never interrupts the user; the next one tries again */ }
+    finally {
+      state.loading = false;
+      lastListLoad = Date.now();
+      renderMessages();
+      renderSelection();
+    }
+  }
+  setInterval(() => {
+    if (!document.hidden && Date.now() - lastListLoad > 120000) refreshQuietly();
+  }, 30000);
+  window.addEventListener('focus', () => {
+    if (Date.now() - lastListLoad > 10000) refreshQuietly();
+  });
+
   async function loadMessages(reset) {
     if (state.loading || state.accounts.length === 0) return;
+    lastListLoad = Date.now();
     state.loading = true;
     $('list-title').textContent = listTitle();
     $('list-status').textContent = 'Laden…';

@@ -99,6 +99,12 @@ window.addEventListener('DOMContentLoaded', () => {
       await R('ui-account-window', acc);
       await wait(acc === 'opened' ? 10000 : 300);
       await R('ui-accounts-after', q('#accounts li:not(.folder)').map((l) => l.textContent).join(' | '));
+      // New mail appears by itself: Rust adds a message to the simulated server after 35 s;
+      // coming back to the window (focus) must show it without any click.
+      while (performance.now() < 48000) await wait(500);
+      window.dispatchEvent(new Event('focus'));
+      await wait(3000);
+      await R('ui-auto-refresh', q('#messages li').some((li) => li.textContent.includes('Nieuw na de start')) ? 'yes' : 'no');
       await R('ui-done', 'yes');
     } catch (e) {
       await R('ui-error', e && e.stack ? e.stack : e);
