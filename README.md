@@ -103,19 +103,89 @@ interactieve CLI of het dashboard. Meer in [docs/ARCHITECTURE.md](docs/ARCHITECT
 
 ## Installatie
 
-MailPilot wordt nu vanuit de broncode gebouwd.
+### Windows 11 (installatieprogramma)
+
+U maakt het installatieprogramma zelf met `pwsh scripts\windows\package.ps1` (vraagt NSIS 3) of
+haalt het uit de workflow *Release* op GitHub. Het resultaat is
+`dist\mailpilot-<versie>-setup.exe`.
+
+1. **Starten.** Dubbelklik op `mailpilot-<versie>-setup.exe`. Het installatieprogramma is niet
+   digitaal ondertekend, dus Windows SmartScreen kan "Windows heeft uw pc beveiligd" tonen: klik
+   **Meer info** → **Toch uitvoeren**. Controleer het bestand desgewenst eerst:
+
+   ```powershell
+   Get-FileHash mailpilot-<versie>-setup.exe   # vergelijk met SHA256SUMS.txt
+   ```
+
+2. **Onderdelen kiezen.**
+   - *MailPilot* (altijd): het programma in `%LOCALAPPDATA%\Programs\MailPilot` en een
+     Startmenu-map.
+   - *Toevoegen aan PATH* (standaard aan): **laat dit aan staan**; nodig voor
+     `mailpilot install claude/codex`.
+   - *Snelkoppeling op het bureaublad* (standaard uit): naar keuze.
+3. **Installeren.** Er zijn geen beheerdersrechten nodig: MailPilot wordt alleen voor uw
+   Windows-account geïnstalleerd.
+4. **Eerste keer instellen.** Open een **nieuwe** terminal (een terminal die al open stond, ziet het
+   nieuwe PATH nog niet) en voer uit:
+
+   ```powershell
+   mailpilot version
+   mailpilot doctor
+   mailpilot setup
+   ```
+
+   De wizard vraagt de servernaam, uw e-mailadres en uw wachtwoord. Het wachtwoord gaat rechtstreeks
+   naar Windows Referentiebeheer, nooit naar een bestand. Typ uw wachtwoord nooit in een chat met
+   een AI-assistent.
+5. **Koppelen aan Claude Code en/of Codex**, in dezelfde terminal (dit kan ook in de wizard):
+
+   ```powershell
+   mailpilot install claude
+   mailpilot install codex
+   ```
+
+   Start Claude Code of Codex daarna opnieuw; MailPilot verschijnt daar als MCP-server.
+6. **Dagelijks gebruik.**
+   - Dashboard: `mailpilot dashboard`, of Startmenu → MailPilot → *MailPilot Dashboard*.
+   - Goedkeuren: wat de AI-assistent voorbereidt, is alleen een voorstel. U keurt het zelf goed in
+     een eigen terminal met `mailpilot approvals review` (of in het dashboard) en de getoonde code
+     van 4 letters. Zonder die
+     stap wordt niets verzonden.
+   - Handleiding: Startmenu → MailPilot → *Handleiding*.
+
+**Bijwerken:** sluit eerst Claude Code en Codex. Windows kan `mailpilot.exe` niet overschrijven
+zolang het als MCP-server draait. Voer daarna het nieuwe installatieprogramma uit.
+
+**Verwijderen:**
+1. Voer eerst `mailpilot uninstall claude` en `mailpilot uninstall codex` uit.
+2. Verwijder MailPilot via *Instellingen → Apps → MailPilot → Verwijderen*.
+
+Uw instellingen, lokale database en opgeslagen wachtwoorden blijven bewaard, tenzij u *"Ook mijn
+MailPilot-gegevens en opgeslagen wachtwoorden verwijderen"* aanvinkt. Uw e-mail bij de provider wordt
+nooit aangeraakt.
+
+Meer details, stil installeren (`/S`, `/NOPATH`, `/D=`) en wat getest is:
+[docs/INSTALLATION_WINDOWS.md](docs/INSTALLATION_WINDOWS.md).
+
+### Linux Mint 22+ (Debian-pakket)
 
 ```
-git clone <url-van-deze-repository>
+sudo apt install ./mailpilot_<versie>_amd64.deb
+mailpilot setup
+```
+
+Zie [docs/INSTALLATION_LINUX.md](docs/INSTALLATION_LINUX.md) (ook voor de Secret Service/sleutelbos).
+
+### Vanuit de broncode
+
+```
+git clone https://github.com/erikvandeblaak/MailPilot.git
 cd MailPilot
 cargo build --release
 ```
 
-Het resultaat is `target\release\mailpilot.exe` (Windows) of `target/release/mailpilot` (Linux). Zet het
-bestand in een map die in uw `PATH` staat.
-
-- Windows 11: [docs/INSTALLATION_WINDOWS.md](docs/INSTALLATION_WINDOWS.md)
-- Linux Mint: [docs/INSTALLATION_LINUX.md](docs/INSTALLATION_LINUX.md)
+Het resultaat is `target\release\mailpilot.exe` (Windows) of `target/release/mailpilot` (Linux). Zet
+het bestand in een map die in uw `PATH` staat.
 
 ## Eerste gebruik
 
