@@ -1,7 +1,8 @@
 # MailPilot installeren op Windows 11
 
-MailPilot wordt in deze versie (0.1.0, ongepubliceerd) vanuit de broncode gebouwd. Er zijn nog geen
-kant-en-klare of ondertekende installatiebestanden.
+MailPilot 0.1.0 is nog niet gepubliceerd. U kunt het installatieprogramma zelf maken
+(`scripts\windows\package.ps1`, vraagt NSIS) of de workflow *Release* op GitHub laten bouwen; beide
+leveren niet-ondertekende bestanden. Daarnaast kunt u MailPilot vanuit de broncode bouwen (zie hieronder).
 
 ## Wat u nodig hebt
 
@@ -47,7 +48,11 @@ Getest (2026-11-29, Windows 11): installeren met en zonder PATH, opnieuw install
 bestaande installatie (geen dubbele PATH-vermelding), een installatiemap met spaties en haakjes,
 stil verwijderen (map, Startmenu, registervermelding en PATH-vermelding weg; PATH exact hersteld;
 gegevens bewaard) en het verwijderscript voor gegevens (alleen exacte MailPilot-vermeldingen in
-Referentiebeheer). De grafische schermen van het installatieprogramma zijn niet geautomatiseerd getest.
+Referentiebeheer). Het PATH wordt ruw in het register bewerkt: vermeldingen als `%USERPROFILE%\bin` en
+het registertype blijven ongewijzigd; na verwijderen is de registerwaarde byte-voor-byte gelijk aan
+ervoor. Een map die al in uw PATH stond, wordt bij verwijderen niet weggehaald. Niet getest: de
+grafische schermen, een echte Nederlandstalige `cmdkey`-uitvoer (gesimuleerd) en een omgeving waar
+groepsbeleid PowerShell-scripts blokkeert (de PATH-stap mislukt dan zichtbaar).
 
 ## Installatiescript (alternatief, zip)
 

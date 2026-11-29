@@ -3,7 +3,7 @@
 #
 # Output: one workflow artifact with
 #   mailpilot-<version>-windows-x86_64.zip
-#   mailpilot-<version>-setup.exe              (NSIS installer; NSIS is preinstalled on windows-latest)
+#   mailpilot-<version>-setup.exe              (NSIS installer; NSIS 3.13 is installed in the job)
 #   mailpilot-<version>-linux-x86_64.tar.gz
 #   mailpilot_<version>_amd64.deb             (Linux Mint 22 / Ubuntu 24.04 and newer)
 #   SHA256SUMS.txt
@@ -56,6 +56,15 @@ jobs:
           $tag = $env:REF_NAME.TrimStart('v')
           if ($tag -notmatch '^\d+\.\d+\.\d+$') { throw "tag v$tag is not vX.Y.Z" }
           if ($cargo -ne $tag) { throw "tag $tag, Cargo.toml $cargo" }
+      # NSIS is no longer part of the windows-latest image: install the same pinned version that is
+      # used locally (Chocolatey is preinstalled and verifies package checksums).
+      - name: Install NSIS 3.13
+        shell: pwsh
+        run: |
+          choco install nsis --version 3.13.0 --yes --no-progress
+          if ($LASTEXITCODE -ne 0) { throw 'NSIS installation failed' }
+          $v = & "${env:ProgramFiles(x86)}\NSIS\makensis.exe" /VERSION
+          if ($v -ne 'v3.13') { throw "unexpected NSIS version: $v" }
       - name: Package (zip + installer)
         shell: pwsh
         run: |

@@ -10,6 +10,12 @@ on:
 permissions:
   contents: read
 
+# A newer push to the same branch cancels the older, superseded CI run (saves Actions minutes).
+# Runs called from release.yml get their own group and are never cancelled this way.
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'push' || github.event_name == 'pull_request' }}
+
 env:
   CARGO_TERM_COLOR: always
 
