@@ -30,7 +30,7 @@ function Confirm-Step([string]$Question) {
     return $answer -match '^(j|ja|y|yes)$'
 }
 
-# The user PATH is read and written unexpanded (REG_EXPAND_SZ), so entries such as
+# The user PATH is read and written unexpanded (registry type kept), so entries such as
 # %USERPROFILE%\bin survive. The machine PATH is never touched.
 function Get-UserPathEntries {
     $key = Get-Item 'HKCU:\Environment'
@@ -39,7 +39,11 @@ function Get-UserPathEntries {
 }
 
 function Set-UserPathEntries([string[]]$Entries) {
-    Set-ItemProperty -Path 'HKCU:\Environment' -Name 'Path' -Value ($Entries -join ';') -Type ExpandString
+    # Keep the existing registry type (REG_SZ stays REG_SZ); a new value becomes REG_EXPAND_SZ.
+    $key = Get-Item 'HKCU:\Environment'
+    $kind = 'ExpandString'
+    if (($key.GetValueNames() -contains 'Path') -and $key.GetValueKind('Path') -eq 'String') { $kind = 'String' }
+    Set-ItemProperty -Path 'HKCU:\Environment' -Name 'Path' -Value ($Entries -join ';') -Type $kind
     # Broadcast WM_SETTINGCHANGE so new terminals see the change (setting a user variable does that).
     [Environment]::SetEnvironmentVariable('MAILPILOT_INSTALL_REFRESH', '1', 'User')
     [Environment]::SetEnvironmentVariable('MAILPILOT_INSTALL_REFRESH', $null, 'User')
@@ -52,14 +56,15 @@ function Test-SamePath([string]$A, [string]$B) {
 }
 
 # Saved passwords: the keyring service name is "MailPilot" (isolated development profiles:
-# "MailPilot-isolated-<hex>"). Windows Credential Manager shows them as "<account>/<kind>.MailPilot";
-# targets that start with "MailPilot" are matched as well.
+# "MailPilot-isolated-<hex>"). Windows Credential Manager shows them as "<account>/<kind>.MailPilot".
+# Only exactly that form is matched (same pattern as packaging\windows\remove-user-data.ps1), so
+# entries of other programs are never offered for deletion.
 function Get-MailPilotCredentialTargets {
     $targets = @()
     foreach ($line in (cmdkey /list)) {
         if ($line -match 'LegacyGeneric:target=(.+)$') {
             $t = $Matches[1].Trim()
-            if ($t -like 'MailPilot*' -or $t -match '\.MailPilot(-isolated-[0-9a-f]{8})?$') { $targets += $t }
+            if ($t -cmatch '^[a-z][a-z0-9_-]{0,31}/(imap-password|smtp-password|gmail-refresh-token)\.MailPilot(-isolated-[0-9a-f]{8})?$') { $targets += $t }
         }
     }
     return $targets

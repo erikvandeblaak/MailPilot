@@ -58,6 +58,7 @@ VIAddVersionKey /LANG=1043 "FileDescription" "${APP} installatieprogramma"
 !insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_INSTFILES
 !insertmacro MUI_PAGE_FINISH
+!define MUI_UNCONFIRMPAGE_TEXT_TOP "MailPilot wordt verwijderd. Tip: voer vooraf in een terminal 'mailpilot uninstall claude' en 'mailpilot uninstall codex' uit, zodat Claude Code en Codex MailPilot niet meer proberen te starten."
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_COMPONENTS
 !insertmacro MUI_UNPAGE_INSTFILES
@@ -108,7 +109,8 @@ Section "MailPilot" SecMain
   CreateShortcut "$SMPROGRAMS\${APP}\MailPilot Dashboard.lnk" "$INSTDIR\mailpilot.exe" "dashboard" "$INSTDIR\mailpilot.ico" 0
   CreateShortcut "$SMPROGRAMS\${APP}\MailPilot Setup.lnk" "$SYSDIR\cmd.exe" '/k ""$INSTDIR\mailpilot.exe" setup"' "$INSTDIR\mailpilot.ico" 0
   CreateShortcut "$SMPROGRAMS\${APP}\MailPilot Doctor.lnk" "$SYSDIR\cmd.exe" '/k ""$INSTDIR\mailpilot.exe" doctor"' "$INSTDIR\mailpilot.ico" 0
-  CreateShortcut "$SMPROGRAMS\${APP}\Handleiding.lnk" "$INSTDIR\docs\USER_GUIDE.md"
+  ; .md has no default file association on Windows: open the guide with Notepad.
+  CreateShortcut "$SMPROGRAMS\${APP}\Handleiding.lnk" "$WINDIR\notepad.exe" '"$INSTDIR\docs\USER_GUIDE.md"'
 
   WriteRegStr HKCU "${UNINST_KEY}" "DisplayName" "${APP}"
   WriteRegStr HKCU "${UNINST_KEY}" "DisplayVersion" "${VERSION}"
@@ -128,15 +130,18 @@ Section "Toevoegen aan PATH (aanbevolen)" SecPath
   ; Adds $INSTDIR to the *user* PATH via a small script (no inline PowerShell quoting).
   nsExec::ExecToLog '"$PSEXE" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$INSTDIR\path-update.ps1" -Action Add -Dir "$INSTDIR"'
   Pop $0
+  ; 0 = added by us (the uninstaller removes it again); 10 = was already there: not ours, so
+  ; not claimed (a flag written by an earlier MailPilot installation stays as it is).
   ${If} $0 == 0
     WriteRegDWORD HKCU "${UNINST_KEY}" "AddedToPath" 1
-  ${Else}
-    DetailPrint "PATH kon niet worden aangepast (code $0)."
+  ${ElseIf} $0 != 10
+    DetailPrint "PATH kon niet worden aangepast (code $0). Voeg $INSTDIR zo nodig zelf toe aan uw PATH."
   ${EndIf}
 SectionEnd
 
 Section /o "Snelkoppeling op het bureaublad" SecDesktop
   CreateShortcut "$DESKTOP\MailPilot.lnk" "$INSTDIR\mailpilot.exe" "dashboard" "$INSTDIR\mailpilot.ico" 0
+  WriteRegDWORD HKCU "${UNINST_KEY}" "DesktopShortcut" 1
 SectionEnd
 
 !insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN
@@ -175,12 +180,19 @@ Section "un.MailPilot" UnSecMain
   Delete "$SMPROGRAMS\${APP}\MailPilot Doctor.lnk"
   Delete "$SMPROGRAMS\${APP}\Handleiding.lnk"
   RMDir "$SMPROGRAMS\${APP}"
-  Delete "$DESKTOP\MailPilot.lnk"
+  ; The desktop shortcut only when this installer created it (not a user's own MailPilot.lnk).
+  ReadRegDWORD $0 HKCU "${UNINST_KEY}" "DesktopShortcut"
+  ${If} $0 == 1
+    Delete "$DESKTOP\MailPilot.lnk"
+  ${EndIf}
   ; Remove the PATH entry this installer added (exact match only).
   ReadRegDWORD $0 HKCU "${UNINST_KEY}" "AddedToPath"
   ${If} $0 == 1
     nsExec::ExecToLog '"$PSEXE" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$INSTDIR\path-update.ps1" -Action Remove -Dir "$INSTDIR"'
     Pop $0
+    ${If} $0 != 0
+      DetailPrint "De PATH-vermelding kon niet worden verwijderd (code $0). Verwijder $INSTDIR zo nodig zelf uit uw PATH."
+    ${EndIf}
   ${EndIf}
   DeleteRegKey HKCU "${UNINST_KEY}"
 SectionEnd
@@ -190,6 +202,10 @@ Section /o "un.Ook mijn MailPilot-gegevens en opgeslagen wachtwoorden verwijdere
   ; folders and its Windows Credential Manager entries; mail at the provider is untouched.
   nsExec::ExecToLog '"$PSEXE" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$INSTDIR\remove-user-data.ps1" -Confirm'
   Pop $0
+  ${If} $0 != 0
+    DetailPrint "Niet alle gegevens konden worden verwijderd (code $0)."
+    MessageBox MB_OK|MB_ICONEXCLAMATION "Niet alle MailPilot-gegevens of opgeslagen wachtwoorden konden worden verwijderd (code $0). Kies 'Details weergeven' voor de melding en verwijder de rest zo nodig zelf (mappen 'vandeblaak\MailPilot' in %APPDATA% en %LOCALAPPDATA%, en Windows Referentiebeheer)." /SD IDOK
+  ${EndIf}
 SectionEnd
 
 Section "-un.Finish"

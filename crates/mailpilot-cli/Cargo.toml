@@ -1,6 +1,6 @@
 [package]
 name = "mailpilot-cli"
-description = "MailPilot — Your inbox. Your conversation. (binary `mailpilot`)"
+description = "Terminal e-mail client with a secure MCP server for Claude Code and Codex"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

@@ -123,3 +123,16 @@ controleert dat het aangemelde Google-account overeenkomt; `[logging] level` wor
 `allow_provider_drafts`). Nog open: `max_concurrent_requests` is gereserveerd; Gmail-HTTPS
 gebruikt altijd de OS-truststore (geen pinning mogelijk → TLS-interceptie door antivirus blijft
 daar onopgemerkt).
+
+## Repository en installatieprogramma's (2026-11-29)
+
+- GitHub: `https://github.com/erikvandeblaak/MailPilot` — **privé** aangemaakt (zichtbaarheid is
+  een keuze van de eigenaar; openbaar maken kan via Settings).
+- CI op GitHub (run #1, commit df5e600): cargo deny ✓, gitleaks "No leaks detected" ✓,
+  `rust (ubuntu-24.04)` ✓ (fmt, clippy, tests, release build in 8m55s); Windows-job zie Actions.
+- Windows: `mailpilot-<versie>-setup.exe` (NSIS, per gebruiker). HT op Windows 11: installeren
+  met/zonder PATH, herinstallatie, pad met spaties/haakjes, stil verwijderen (alles weg, PATH
+  exact hersteld, gegevens bewaard), gegevensverwijderscript (PS 5.1 en 7). Grafische schermen
+  niet geautomatiseerd getest; installer niet ondertekend (SmartScreen-waarschuwing mogelijk).
+- Linux: `mailpilot_<versie>_amd64.deb` (Linux Mint 22+, libc6 ≥ 2.39). Getest met dpkg in een
+  aparte root in WSL (installeren, binary, MCP, verwijderen). Niet getest op een echte Mint-desktop.
