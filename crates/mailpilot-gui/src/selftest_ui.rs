@@ -1,0 +1,190 @@
+//! UI self-test (`--selftest-ui`, feature `selftest` only): the real interface against
+//! fictitious data from the simulated provider (`mailpilot_app::testkit`). The checks in
+//! `ui-selftest/checks.js` run in the real webview and report through IPC; Rust evaluates.
+
+use mailpilot_app::service::MailService;
+use serde_json::{Value, json};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::Duration;
+use tauri::AppHandle;
+
+/// The check script, added to the main window as an initialization script in this mode only.
+pub const CHECKS_JS: &str = include_str!("../ui-selftest/checks.js");
+
+/// Hostile subject: if the page ever assigned it as HTML, the handler would set `__mp`.
+pub const HOSTILE_SUBJECT: &str = "<img src=x onerror=\"window.__mp=1\">Factuur 2026";
+
+/// A MailService on the simulated provider with three messages (normal, hostile HTML,
+/// phishing), one proposal from Claude (MCP) and some MCP activity in the audit log.
+pub fn service(home: &Path) -> Arc<MailService> {
+    use mailpilot_app::testkit;
+    use mailpilot_core::ids::AccountId;
+    use mailpilot_core::model::MailAddress;
+    use mailpilot_core::policy::{Interface, SecurityMode};
+    let mut cfg = mailpilot_app::config::Config::default();
+    cfg.security.mode = SecurityMode::Approval;
+    let (svc, state) = testkit::service(cfg, home);
+    let svc = Arc::new(svc);
+    let Ok(acct) = AccountId::new("prot") else {
+        return svc;
+    };
+    let mut phish = testkit::message(
+        &acct,
+        "INBOX",
+        3,
+        "beveiliging@bank.example",
+        "Uw account wordt geblokkeerd",
+        "Bevestig vandaag uw gegevens via de link.",
+        5,
+    );
+    phish.reply_to = vec![MailAddress {
+        name: None,
+        email: "verzamel@andere-partij.example".into(),
+    }];
+    let msgs = vec![
+        testkit::message(
+            &acct,
+            "INBOX",
+            1,
+            "jan@client.example",
+            "Offerte dakwerk",
+            "Beste Erik,\nHierbij de offerte voor het dakwerk.\nGroet, Jan",
+            30,
+        ),
+        testkit::message(
+            &acct,
+            "INBOX",
+            2,
+            "factuur@leverancier.example",
+            HOSTILE_SUBJECT,
+            "<script>window.__mp=1</script> Zie bijlage.",
+            15,
+        ),
+        phish,
+    ];
+    if let Ok(mut st) = state.lock() {
+        st.folders.insert("INBOX".into(), msgs);
+    }
+    let draft = svc.create_draft(
+        &acct,
+        mailpilot_app::service::DraftInput {
+            to: vec!["jan@client.example".into()],
+            subject: "Re: Offerte dakwerk".into(),
+            body: "Beste Jan,\nDank voor de offerte. Akkoord.".into(),
+            ..Default::default()
+        },
+        Interface::Mcp,
+    );
+    match draft {
+        Ok(d) => {
+            if let Err(e) = svc.prepare_send(&d.id, None, Interface::Mcp) {
+                eprintln!("zelftest: voorstel niet gemaakt: {}", e.render_nl());
+            }
+        }
+        Err(e) => eprintln!("zelftest: concept niet gemaakt: {}", e.render_nl()),
+    }
+    for tool in ["mail_inbox", "mail_read", "mail_prepare_send"] {
+        svc.audit_tool_call(tool, mailpilot_storage::AuditOutcome::Ok, None);
+    }
+    svc
+}
+
+/// Evaluation of the UI checks.
+pub fn evaluate() -> (bool, Value) {
+    let r = |what: &str| crate::selftest::report_of(crate::MAIN_WINDOW, what).unwrap_or_default();
+    let activity = r("ui-activity");
+    let checks: Vec<(&str, bool, String)> = vec![
+        (
+            "ui_completed_without_script_error",
+            r("ui-done") == "yes" && r("ui-error").is_empty(),
+            r("ui-error"),
+        ),
+        (
+            "ui_account_listed",
+            r("ui-accounts") == "1",
+            r("ui-accounts"),
+        ),
+        (
+            "ui_folders_of_the_account_listed",
+            r("ui-folders").parse::<u32>().unwrap_or(0) >= 1,
+            r("ui-folders"),
+        ),
+        (
+            "ui_three_messages_listed",
+            r("ui-messages") == "3",
+            r("ui-messages"),
+        ),
+        (
+            "ui_hostile_subject_shown_as_text",
+            r("ui-hostile-literal") == "yes",
+            r("ui-hostile-literal"),
+        ),
+        (
+            "ui_no_images_from_mail",
+            r("ui-list-imgs") == "0" && r("ui-reader-imgs") == "0",
+            format!("{} / {}", r("ui-list-imgs"), r("ui-reader-imgs")),
+        ),
+        (
+            "ui_mail_code_never_runs",
+            r("ui-executed") == "no",
+            r("ui-executed"),
+        ),
+        (
+            "ui_hostile_body_shown_as_text",
+            r("ui-hostile-body-literal") == "yes",
+            r("ui-hostile-body-literal"),
+        ),
+        (
+            "ui_message_opens",
+            r("ui-reader-title") == "Uw account wordt geblokkeerd",
+            r("ui-reader-title"),
+        ),
+        (
+            "ui_phishing_signal_shown",
+            r("ui-signals").parse::<u32>().unwrap_or(0) >= 1,
+            r("ui-signals"),
+        ),
+        (
+            "ui_claude_proposal_in_queue",
+            r("ui-pending") == "1" && r("ui-pending-badge") == "Claude",
+            format!("{} {}", r("ui-pending"), r("ui-pending-badge")),
+        ),
+        (
+            "ui_proposal_preview_opens",
+            r("ui-action-preview") == "yes",
+            r("ui-action-preview"),
+        ),
+        (
+            "ui_claude_activity_in_plain_dutch",
+            activity.contains("Claude las een bericht")
+                && activity.contains("Claude maakte een voorstel"),
+            activity.clone(),
+        ),
+        (
+            "ui_mode_chip_shown",
+            !r("ui-chip-mode").is_empty(),
+            r("ui-chip-mode"),
+        ),
+    ];
+    let ok = checks.iter().all(|(_, p, _)| *p);
+    let value = json!({
+        "result": if ok { "PASS" } else { "FAIL" },
+        "platform": std::env::consts::OS,
+        "checks": checks.iter().map(|(n, p, d)| json!({"check": n, "pass": p, "detail": d})).collect::<Vec<_>>(),
+    });
+    (ok, value)
+}
+
+/// Waits for the checks, prints the report and closes the app.
+pub fn finish_later(app: AppHandle, out_dir: PathBuf) {
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_secs(14));
+        let (ok, report) = evaluate();
+        let text = serde_json::to_string_pretty(&report).unwrap_or_default();
+        println!("{text}");
+        let _ = std::fs::create_dir_all(&out_dir);
+        let _ = std::fs::write(out_dir.join("gui-selftest-ui.json"), &text);
+        app.exit(if ok { 0 } else { 1 });
+    });
+}

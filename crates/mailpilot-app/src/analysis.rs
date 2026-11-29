@@ -232,7 +232,7 @@ impl MailService {
         days: u32,
         iface: Interface,
     ) -> Result<Statistics> {
-        if iface.may_approve() {
+        if iface.trusted_view() {
             self.statistics(account, days)
         } else {
             self.statistics_ai(account, days)
@@ -261,7 +261,7 @@ impl MailService {
         let possible_newsletters = cached
             .iter()
             .filter(|r| {
-                iface.may_approve()
+                iface.trusted_view()
                     || AccountId::new(&r.account_id)
                         .map(|a| self.ai_metadata_allowed(&a))
                         .unwrap_or(false)
@@ -290,7 +290,7 @@ impl MailService {
             })
             .collect();
         let allowed = |acc: &str| {
-            iface.may_approve()
+            iface.trusted_view()
                 || AccountId::new(acc)
                     .map(|a| self.ai_metadata_allowed(&a))
                     .unwrap_or(false)
@@ -317,7 +317,7 @@ impl MailService {
             pending_actions: self
                 .pending(100)?
                 .iter()
-                .filter(|a| iface.may_approve() || self.ai_metadata_allowed(&a.account))
+                .filter(|a| iface.trusted_view() || self.ai_metadata_allowed(&a.account))
                 .count(),
             possible_newsletters,
             errors: unread.errors,
@@ -391,7 +391,7 @@ impl MailService {
                 iface,
             )
             .await?;
-        let allow = iface.may_approve() || self.config().privacy_for(account).ai_thread_bodies();
+        let allow = iface.trusted_view() || self.config().privacy_for(account).ai_thread_bodies();
         let mut out = Vec::new();
         for s in list.messages {
             let body = if allow {

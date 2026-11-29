@@ -154,4 +154,7 @@ daar onopgemerkt).
   2.52 via WSLg). Niet gemeten op een echte Mint-desktop.
 - Gedeelde code: bevestigingscode in `mailpilot-core::approval`, agentdetectie in
   `mailpilot-app::environment`.
-- De app keurt nog niets goed en leest nog geen mail; volgende stap is fase 1 (lees-app).
+- Fase 1 (lees-app) klaar: accounts, mappen, lijst, zoeken, leesvenster (platte tekst + signalen),
+  wachtrij met herkomst en "Goedkeuren in terminal", Claude-activiteit in gewoon Nederlands, live
+  bijwerken. UI-zelftest (`--selftest-ui`, fictieve gegevens): 14/14 op Windows en Linux.
+- De app keurt nog niets goed (fase 2b, na review) en zit nog niet in de installatieprogramma's (fase 3).

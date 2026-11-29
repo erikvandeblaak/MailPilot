@@ -1,12 +1,48 @@
 //! IPC commands. Every command is listed in `commands_list.rs`, registered in `main.rs` and
 //! granted per window in `capabilities/*.json`; a test checks that the three lists agree.
+//!
+//! Each command is a thin layer over `MailService` with the interface decided at startup
+//! (`Interface::Gui` or `Interface::GuiUntrusted`, GUI_DESIGN § 5.2); policy, privacy and
+//! audit stay in `MailService`. Errors are Dutch strings, never panics.
 
+use crate::activity::{self, ActivityItem};
 use crate::trust::Trust;
+use mailpilot_app::service::{InboxResult, MailService, SyncReport};
+use mailpilot_app::views::{ActionView, MessageView};
+use mailpilot_core::ids::{AccountId, MessageKey};
+use mailpilot_core::model::{
+    AccountInfo, FolderRole, FolderSelector, MAX_PAGE, MailFolder, MessageQuery,
+};
+use mailpilot_core::policy::Interface;
 use serde::Serialize;
+use std::sync::Arc;
 use tauri::{State, WebviewWindow};
 
 pub struct AppState {
     pub trust: Trust,
+    /// `Gui` when trusted, otherwise `GuiUntrusted`. Never taken from the page.
+    pub iface: Interface,
+    pub svc: Option<Arc<MailService>>,
+    /// Dutch reason when MailPilot could not be opened (e.g. invalid configuration).
+    pub open_error: Option<String>,
+}
+
+impl AppState {
+    fn svc(&self) -> Result<&Arc<MailService>, String> {
+        self.svc.as_ref().ok_or_else(|| {
+            self.open_error
+                .clone()
+                .unwrap_or_else(|| "MailPilot is niet geopend.".into())
+        })
+    }
+}
+
+fn nl(e: mailpilot_core::MailPilotError) -> String {
+    e.render_nl()
+}
+
+fn account_id(s: &str) -> Result<AccountId, String> {
+    AccountId::new(s.trim()).map_err(nl)
 }
 
 #[derive(Serialize)]
@@ -14,16 +50,157 @@ pub struct AppStatus {
     pub version: &'static str,
     pub trusted: bool,
     pub reason: Option<String>,
+    pub open_error: Option<String>,
+    pub security_mode: Option<&'static str>,
+    pub privacy_profile: Option<&'static str>,
+    pub accounts: usize,
 }
 
-/// Version and trust state, for display only: the decision itself lives in Rust.
+/// Version, trust state, mode and privacy profile, for display only: every decision lives
+/// in Rust.
 #[tauri::command]
 pub fn app_status(state: State<'_, AppState>) -> AppStatus {
+    let svc = state.svc.as_ref();
     AppStatus {
         version: env!("CARGO_PKG_VERSION"),
         trusted: state.trust.trusted,
         reason: state.trust.reason.clone(),
+        open_error: state.open_error.clone(),
+        security_mode: svc.map(|s| s.security_mode().label_nl()),
+        privacy_profile: svc.map(|s| s.config().privacy.profile.label_nl()),
+        accounts: svc
+            .map(|s| visible_accounts(s, state.iface).len())
+            .unwrap_or(0),
     }
+}
+
+fn visible_accounts(svc: &MailService, iface: Interface) -> Vec<AccountInfo> {
+    svc.accounts()
+        .into_iter()
+        .filter(|a| a.enabled && svc.visible_to(&a.id, iface))
+        .collect()
+}
+
+/// Accounts this interface may see (Local Only accounts are hidden in limited mode).
+#[tauri::command]
+pub fn accounts(state: State<'_, AppState>) -> Result<Vec<AccountInfo>, String> {
+    Ok(visible_accounts(state.svc()?, state.iface))
+}
+
+#[tauri::command]
+pub async fn folders(
+    state: State<'_, AppState>,
+    account: String,
+) -> Result<Vec<MailFolder>, String> {
+    let id = account_id(&account)?;
+    state.svc()?.folders(&id, state.iface).await.map_err(nl)
+}
+
+/// Messages of one account (or all) in one folder (or the inbox), optionally searched.
+#[tauri::command]
+pub async fn list_messages(
+    state: State<'_, AppState>,
+    account: Option<String>,
+    folder: Option<String>,
+    text: Option<String>,
+    unread_only: Option<bool>,
+    cursor: Option<String>,
+) -> Result<InboxResult, String> {
+    let id = account.as_deref().map(account_id).transpose()?;
+    let text = text
+        .map(|t| t.trim().chars().take(200).collect::<String>())
+        .filter(|t| !t.is_empty());
+    let q = MessageQuery {
+        folder: Some(match folder.filter(|f| !f.trim().is_empty()) {
+            Some(f) => FolderSelector::Id(f),
+            None => FolderSelector::Role(FolderRole::Inbox),
+        }),
+        unread_only: unread_only.unwrap_or(false),
+        text,
+        limit: 50.min(MAX_PAGE),
+        cursor: cursor.filter(|c| !c.is_empty()),
+        ..Default::default()
+    };
+    state
+        .svc()?
+        .list(id.as_ref(), &q, state.iface)
+        .await
+        .map_err(nl)
+}
+
+/// One message as plain text with security signals (never HTML; GUI_DESIGN § 5.3).
+#[tauri::command]
+pub async fn read_message(state: State<'_, AppState>, id: String) -> Result<MessageView, String> {
+    let key = MessageKey::parse(id.trim()).map_err(nl)?;
+    state.svc()?.read(&key, state.iface).await.map_err(nl)
+}
+
+#[derive(Serialize)]
+pub struct PendingItem {
+    #[serde(flatten)]
+    pub view: ActionView,
+    /// Provenance from the database, never from the page: `claude` (MCP) or `you`.
+    pub by: &'static str,
+}
+
+/// Proposals waiting for a decision, with provenance (GUI_DESIGN § 5.7).
+#[tauri::command]
+pub fn pending(state: State<'_, AppState>) -> Result<Vec<PendingItem>, String> {
+    let svc = state.svc()?;
+    Ok(svc
+        .pending(100)
+        .map_err(nl)?
+        .iter()
+        .filter_map(|a| {
+            svc.action_view_for(a, state.iface).map(|view| PendingItem {
+                view,
+                by: if matches!(a.requested_by, Interface::Mcp | Interface::Automation) {
+                    "claude"
+                } else {
+                    "you"
+                },
+            })
+        })
+        .collect())
+}
+
+/// What Claude did, newest first.
+#[tauri::command]
+pub fn claude_activity(state: State<'_, AppState>) -> Result<Vec<ActivityItem>, String> {
+    let entries = state.svc()?.audit_for(300, state.iface).map_err(nl)?;
+    let mut items = activity::from_audit(&entries);
+    items.truncate(100);
+    Ok(items)
+}
+
+/// Fetch new mail from the server(s).
+#[tauri::command]
+pub async fn sync(
+    state: State<'_, AppState>,
+    account: Option<String>,
+) -> Result<Vec<SyncReport>, String> {
+    let id = account.as_deref().map(account_id).transpose()?;
+    Ok(state.svc()?.sync(id.as_ref()).await)
+}
+
+/// Opens a new terminal window with `mailpilot approvals review`, where the human approves
+/// with the code (until approving in the app arrives in phase 2b). Takes no text from the
+/// page; refused in limited mode, where the terminal would refuse anyway.
+#[tauri::command]
+pub fn open_in_terminal(state: State<'_, AppState>) -> Result<(), String> {
+    if !state.trust.trusted {
+        return Err(
+            "Niet beschikbaar in beperkte modus. Open zelf een terminal en voer \
+             'mailpilot approvals review' uit."
+                .into(),
+        );
+    }
+    crate::terminal::open_approvals().map_err(|e| {
+        format!(
+            "Kon geen terminal openen ({e}). Open zelf een terminal en voer \
+             'mailpilot approvals review' uit."
+        )
+    })
 }
 
 /// Phase-0 stand-in for `approve`: proves that only the `approval` window can reach an

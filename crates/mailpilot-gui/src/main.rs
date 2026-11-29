@@ -1,13 +1,19 @@
-//! MailPilot Desktop (GUI_DESIGN.md, ADR 0008). Phase 0: window with all protections, the
-//! `mailview` scheme and a self-test that measures them on the real webview.
+//! MailPilot Desktop (GUI_DESIGN.md, ADR 0008). Phase 1: read-only app (accounts, folders,
+//! messages as plain text, the approval queue and Claude's activity) on top of the phase-0
+//! protections. It approves nothing; approvals happen in the terminal.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod activity;
 mod commands;
 mod commands_list;
+mod live;
 mod mailview;
 mod nav;
 #[cfg(feature = "selftest")]
 mod selftest;
+#[cfg(feature = "selftest")]
+mod selftest_ui;
+mod terminal;
 mod trust;
 
 use std::path::PathBuf;
@@ -23,20 +29,45 @@ fn main() -> ExitCode {
     let trust = trust::Trust::evaluate();
 
     let selftest = std::env::args().any(|a| a == "--selftest");
+    let selftest_ui = std::env::args().any(|a| a == "--selftest-ui");
     #[cfg(not(feature = "selftest"))]
-    if selftest {
+    if selftest || selftest_ui {
         eprintln!("--selftest is niet beschikbaar in deze build.");
         return ExitCode::from(2);
     }
 
-    let data_dir = match mailpilot_app::paths::Paths::resolve() {
-        Ok(p) => p.data_dir,
+    let paths = match mailpilot_app::paths::Paths::resolve() {
+        Ok(p) => p,
         Err(e) => {
             eprintln!("{}", e.render_nl());
             return ExitCode::from(1);
         }
     };
-    let webview_dir = data_dir.join("webview");
+    let webview_dir = paths.data_dir.join("webview");
+    let db_file = paths.db_file.clone();
+    let iface = if trust.trusted {
+        mailpilot_core::policy::Interface::Gui
+    } else {
+        mailpilot_core::policy::Interface::GuiUntrusted
+    };
+    // A configuration error must not prevent the window from explaining it.
+    let (svc, open_error) = if selftest {
+        (None, Some("Zelftest: MailPilot niet geopend.".to_owned()))
+    } else if selftest_ui {
+        #[cfg(feature = "selftest")]
+        {
+            (Some(selftest_ui::service(&paths.data_dir)), None)
+        }
+        #[cfg(not(feature = "selftest"))]
+        {
+            (None, None)
+        }
+    } else {
+        match mailpilot_app::service::MailService::open(paths) {
+            Ok(s) => (Some(std::sync::Arc::new(s)), None),
+            Err(e) => (None, Some(e.render_nl())),
+        }
+    };
 
     #[cfg(feature = "selftest")]
     if selftest {
@@ -44,10 +75,23 @@ fn main() -> ExitCode {
     }
 
     let result = tauri::Builder::default()
-        .manage(commands::AppState { trust })
+        .manage(commands::AppState {
+            trust,
+            iface,
+            svc,
+            open_error,
+        })
         .register_uri_scheme_protocol("mailview", |_ctx, request| mailview::handle(&request))
         .invoke_handler(tauri::generate_handler![
             commands::app_status,
+            commands::accounts,
+            commands::folders,
+            commands::list_messages,
+            commands::read_message,
+            commands::pending,
+            commands::claude_activity,
+            commands::sync,
+            commands::open_in_terminal,
             commands::approval_probe,
             commands::selftest_report
         ])
@@ -57,7 +101,25 @@ fn main() -> ExitCode {
             } else {
                 "index.html"
             };
-            open_window(app.handle(), MAIN_WINDOW, page, "MailPilot", &webview_dir)?;
+            #[cfg(feature = "selftest")]
+            let init = selftest_ui.then_some(selftest_ui::CHECKS_JS);
+            #[cfg(not(feature = "selftest"))]
+            let init: Option<&str> = None;
+            open_window(
+                app.handle(),
+                MAIN_WINDOW,
+                page,
+                "MailPilot",
+                &webview_dir,
+                init,
+            )?;
+            if !selftest && !selftest_ui {
+                live::watch(app.handle().clone(), db_file.clone());
+            }
+            #[cfg(feature = "selftest")]
+            if selftest_ui {
+                selftest_ui::finish_later(app.handle().clone(), webview_dir.clone());
+            }
             #[cfg(feature = "selftest")]
             if selftest {
                 open_window(
@@ -66,6 +128,7 @@ fn main() -> ExitCode {
                     "selftest-approval.html",
                     "MailPilot – zelftest goedkeuren",
                     &webview_dir,
+                    None,
                 )?;
                 selftest::finish_later(app.handle().clone(), webview_dir.clone());
             }
@@ -90,6 +153,7 @@ fn open_window(
     page: &str,
     title: &str,
     webview_dir: &std::path::Path,
+    init_script: Option<&str>,
 ) -> tauri::Result<()> {
     let label_owned = label.to_owned();
     let builder = WebviewWindowBuilder::new(app, label, WebviewUrl::App(PathBuf::from(page)))
@@ -113,6 +177,11 @@ fn open_window(
             NewWindowResponse::Deny
         })
         .on_download(|_webview, _event| false);
+    // Only the UI self-test passes a script (feature `selftest`); release builds never do.
+    let builder = match init_script {
+        Some(js) => builder.initialization_script(js),
+        None => builder,
+    };
     builder.build()?;
     Ok(())
 }

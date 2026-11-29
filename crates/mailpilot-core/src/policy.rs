@@ -204,8 +204,13 @@ impl ActionKind {
     }
 }
 
-/// Which interface requested something. Only `Tui` and `CliInteractive` are trusted to
-/// grant approvals.
+/// Which interface requested something.
+///
+/// Two separate questions (GUI_DESIGN § 5.2):
+/// - [`Interface::trusted_view`]: a human at a trusted local interface sees everything; the
+///   privacy profile does not apply.
+/// - [`Interface::may_approve`]: may grant approvals and change security settings. Only `Tui`
+///   and `CliInteractive`; the desktop app (`Gui`) only from phase 2b on, after review.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Interface {
@@ -214,6 +219,10 @@ pub enum Interface {
     CliInteractive,
     Tui,
     Automation,
+    /// Desktop app started in a clean environment (decided once at startup, in Rust).
+    Gui,
+    /// Desktop app started from an AI agent or with webview control variables: limited.
+    GuiUntrusted,
 }
 
 impl Interface {
@@ -224,11 +233,20 @@ impl Interface {
             Self::CliInteractive => "cli_interactive",
             Self::Tui => "tui",
             Self::Automation => "automation",
+            Self::Gui => "gui",
+            Self::GuiUntrusted => "gui_untrusted",
         }
     }
 
+    /// May grant approvals and change security settings.
     pub fn may_approve(self) -> bool {
         matches!(self, Self::Tui | Self::CliInteractive)
+    }
+
+    /// Sees everything a human at a trusted local interface may see; the privacy profile
+    /// does not apply. Every interface that may approve also has a trusted view.
+    pub fn trusted_view(self) -> bool {
+        self.may_approve() || matches!(self, Self::Gui)
     }
 }
 
@@ -395,6 +413,36 @@ mod tests {
         assert!(!Interface::Cli.may_approve());
         assert!(!Interface::Automation.may_approve());
         assert!(Interface::Tui.may_approve());
+        // The desktop app does not approve before phase 2b (GUI_DESIGN § 10).
+        assert!(!Interface::Gui.may_approve());
+        assert!(!Interface::GuiUntrusted.may_approve());
+    }
+
+    #[test]
+    fn trusted_view_is_human_interfaces_only() {
+        for i in [Interface::Tui, Interface::CliInteractive, Interface::Gui] {
+            assert!(i.trusted_view(), "{i:?}");
+        }
+        for i in [
+            Interface::Mcp,
+            Interface::Cli,
+            Interface::Automation,
+            Interface::GuiUntrusted,
+        ] {
+            assert!(!i.trusted_view(), "{i:?}");
+        }
+        // Approving implies seeing everything.
+        for i in [
+            Interface::Mcp,
+            Interface::Cli,
+            Interface::CliInteractive,
+            Interface::Tui,
+            Interface::Automation,
+            Interface::Gui,
+            Interface::GuiUntrusted,
+        ] {
+            assert!(!i.may_approve() || i.trusted_view(), "{i:?}");
+        }
     }
 
     #[test]

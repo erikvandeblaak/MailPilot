@@ -776,3 +776,51 @@ async fn untrusted_cli_gets_the_same_privacy_as_mcp() {
     assert_eq!(ok(svc.drafts_for(None, 10, Interface::Tui)).len(), 1);
     assert_eq!(ok(svc.pending_views(10, Interface::Tui)).len(), 1);
 }
+
+/// Desktop app (GUI_DESIGN § 5.2): a clean start (`Gui`) sees everything like the dashboard;
+/// a start from an agent (`GuiUntrusted`) falls under the privacy profile like MCP. Neither
+/// may approve before phase 2b.
+#[tokio::test]
+async fn desktop_app_trust_follows_the_startup_decision() {
+    let dir = tempfile::tempdir().unwrap_or_else(|e| panic!("{e}"));
+    let mut c = cfg(SecurityMode::Draft);
+    c.privacy.profile = PrivacyProfile::LocalOnly;
+    let (svc, state) = testkit::service(c, dir.path());
+    state
+        .lock()
+        .unwrap_or_else(|e| panic!("{e}"))
+        .folders
+        .insert(
+            "INBOX".into(),
+            vec![testkit::message(
+                &prot(),
+                "INBOX",
+                1,
+                "a@client.example",
+                "Geheim",
+                "x",
+                5,
+            )],
+        );
+    let _ = svc.sync(None).await;
+    assert!(svc.visible_to(&prot(), Interface::Gui));
+    assert!(!svc.visible_to(&prot(), Interface::GuiUntrusted));
+    let q = MessageQuery {
+        limit: 10,
+        ..Default::default()
+    };
+    assert!(
+        svc.list(Some(&prot()), &q, Interface::GuiUntrusted)
+            .await
+            .is_err()
+    );
+    assert_eq!(
+        ok(svc.list(Some(&prot()), &q, Interface::Gui).await)
+            .messages
+            .len(),
+        1,
+        "the trusted app sees the Local Only account"
+    );
+    assert!(!Interface::Gui.may_approve());
+    assert!(!Interface::GuiUntrusted.may_approve());
+}

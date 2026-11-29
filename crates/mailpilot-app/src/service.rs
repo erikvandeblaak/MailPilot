@@ -371,7 +371,7 @@ impl MailService {
 
     /// Refuse AI access entirely under the Local Only profile.
     fn ai_gate(&self, account: &AccountId, iface: Interface) -> Result<()> {
-        if !iface.may_approve() && !self.privacy(account).ai_metadata() {
+        if !iface.trusted_view() && !self.privacy(account).ai_metadata() {
             self.audit(
                 "privacy.denied",
                 None,
@@ -402,7 +402,7 @@ impl MailService {
     fn content_policy(&self, account: &AccountId, iface: Interface, multi: bool) -> ContentPolicy {
         // Only the trusted local interfaces see full content; MCP, non-interactive CLI
         // (scripts, agent shells) and automation fall under the privacy profile.
-        if iface.may_approve() {
+        if iface.trusted_view() {
             return ContentPolicy::local();
         }
         let p = self.privacy(account);
@@ -1103,7 +1103,7 @@ impl MailService {
 
     /// Is this account visible to `iface` at all?
     pub fn visible_to(&self, account: &AccountId, iface: Interface) -> bool {
-        iface.may_approve() || self.ai_metadata_allowed(account)
+        iface.trusted_view() || self.ai_metadata_allowed(account)
     }
 
     /// Drafts as `iface` may see them: hidden accounts removed; bodies masked when the
@@ -1119,7 +1119,7 @@ impl MailService {
             .into_iter()
             .filter(|d| self.visible_to(&d.draft.account, iface))
             .map(|mut d| {
-                if !iface.may_approve() && !self.ai_body_allowed(&d.draft.account) {
+                if !iface.trusted_view() && !self.ai_body_allowed(&d.draft.account) {
                     d.draft.body_text = "(Niet gedeeld: het privacyprofiel staat het delen van berichtinhoud niet toe.)".into();
                 }
                 d
@@ -1164,7 +1164,7 @@ impl MailService {
         Ok(entries
             .into_iter()
             .filter(|e| {
-                iface.may_approve()
+                iface.trusted_view()
                     || e.event.account_id.as_deref().is_none_or(|a| {
                         AccountId::new(a)
                             .map(|a| self.ai_metadata_allowed(&a))
@@ -1184,7 +1184,7 @@ impl MailService {
     }
 
     fn key_visible(&self, message_key: &str, iface: Interface) -> bool {
-        iface.may_approve()
+        iface.trusted_view()
             || message_key
                 .split(':')
                 .next()
@@ -1194,7 +1194,7 @@ impl MailService {
 
     /// The view of an action for `iface`, or `None` if the account is hidden from it.
     pub fn action_view_for(&self, a: &PendingAction, iface: Interface) -> Option<ActionView> {
-        if iface.may_approve() {
+        if iface.trusted_view() {
             return Some(views::action_view(a));
         }
         if !self.ai_metadata_allowed(&a.account) {
@@ -1240,7 +1240,7 @@ impl MailService {
     /// Cancel (any interface may cancel: it only makes things safer).
     pub fn cancel(&self, id: &Uuid, iface: Interface) -> Result<()> {
         let a = self.action(id)?;
-        if !iface.may_approve() && !self.ai_metadata_allowed(&a.account) {
+        if !iface.trusted_view() && !self.ai_metadata_allowed(&a.account) {
             return Err(MailPilotError::not_found("Actie niet gevonden."));
         }
         self.with_store(|s| s.cancel_action(id, Timestamp::now()))?;

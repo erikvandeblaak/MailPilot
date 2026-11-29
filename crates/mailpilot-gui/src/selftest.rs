@@ -38,6 +38,16 @@ fn with_log(f: impl FnOnce(&mut Log)) {
     f(&mut g);
 }
 
+/// The detail of the first report `what` from window `label`, if any.
+pub fn report_of(label: &str, what: &str) -> Option<String> {
+    let m = LOG.get_or_init(|| Mutex::new(Log::default()));
+    let l = m.lock().unwrap_or_else(|p| p.into_inner());
+    l.reports
+        .iter()
+        .find(|(lb, w, _)| lb == label && w == what)
+        .map(|(_, _, d)| d.clone())
+}
+
 pub fn record_report(label: &str, what: &str, detail: &str) {
     with_log(|l| l.reports.push((label.into(), what.into(), detail.into())));
 }

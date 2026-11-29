@@ -1,6 +1,20 @@
 {
   "identifier": "main",
   "description": "Hoofdvenster: lezen en overzicht. Geen core:window/core:webview-rechten, geen goedkeuren.",
-  "windows": ["main"],
-  "permissions": ["core:event:allow-listen", "allow-app-status", "allow-selftest-report"]
+  "windows": [
+    "main"
+  ],
+  "permissions": [
+    "core:event:allow-listen",
+    "allow-app-status",
+    "allow-accounts",
+    "allow-folders",
+    "allow-list-messages",
+    "allow-read-message",
+    "allow-pending",
+    "allow-claude-activity",
+    "allow-sync",
+    "allow-open-in-terminal",
+    "allow-selftest-report"
+  ]
 }

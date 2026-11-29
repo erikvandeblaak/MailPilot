@@ -1,0 +1,60 @@
+//! Live updates (GUI_DESIGN § 4): when the database changes (for example a new proposal from
+//! Claude through MCP), the main window gets an event without content and refreshes the
+//! queue and the activity panel. Detection compares the size and modification time of the
+//! database and its WAL file every 1.5 s: no database connection, no writes, so a refresh can
+//! never trigger itself.
+
+use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime};
+use tauri::{AppHandle, Emitter};
+
+type Stamp = Vec<Option<(SystemTime, u64)>>;
+
+fn stamp(db: &Path) -> Stamp {
+    let wal = PathBuf::from(format!("{}-wal", db.display()));
+    [db.to_path_buf(), wal]
+        .iter()
+        .map(|p| {
+            std::fs::metadata(p)
+                .ok()
+                .and_then(|m| Some((m.modified().ok()?, m.len())))
+        })
+        .collect()
+}
+
+pub fn watch(app: AppHandle, db: PathBuf) {
+    std::thread::spawn(move || {
+        let mut last = stamp(&db);
+        loop {
+            std::thread::sleep(Duration::from_millis(1500));
+            let now = stamp(&db);
+            if now != last {
+                // Debounce: a sync writes in bursts; wait until it settles.
+                std::thread::sleep(Duration::from_millis(300));
+                last = stamp(&db);
+                if app.emit_to(crate::MAIN_WINDOW, "db-changed", ()).is_err() {
+                    break; // window gone: app is closing
+                }
+            }
+        }
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn stamp_changes_when_the_database_changes() {
+        let dir = std::env::temp_dir().join(format!("mp-live-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let db = dir.join("mailpilot.db");
+        let _ = std::fs::write(&db, b"a");
+        let a = stamp(&db);
+        let _ = std::fs::write(PathBuf::from(format!("{}-wal", db.display())), b"bb");
+        let b = stamp(&db);
+        assert_ne!(a, b);
+        assert_eq!(b, stamp(&db), "no change, same stamp");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

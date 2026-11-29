@@ -420,7 +420,7 @@ alleen-lezen, het privacyprofiel geldt, met een rode balk *"Beperkte modus: …"
 | Fase | Inhoud | Klaar als |
 |---|---|---|
 | **0 — spike** ✓ | Kale app op Windows en Mint. Bewijzen: (a) capabilities per venster en de drielijstentest; (b) sandbox-frame via `mailview` zonder IPC en zonder script; (c) CSP met nonces werkt met `withGlobalTauri` zonder bundler; (d) de omgevingscontroles; (e) `incognito` en `data_directory`; (f) navigatieslot | Elk punt aangetoond met een test of een gedocumenteerde meting, op beide systemen |
-| **1 — lees-app** | `Interface::Gui`/`GuiUntrusted` met `trusted_view`; accounts, mappen, lijst, lezen (platte tekst, signalen, links); Claude-activiteit; wachtrij met "Goedkeuren in terminal"; live bijwerken; één instantie per datamap | U kunt mail lezen en ziet wat Claude doet; alle tests groen op Windows en Linux |
+| **1 — lees-app** ✓ | `Interface::Gui`/`GuiUntrusted` met `trusted_view`; accounts, mappen, lijst, lezen (platte tekst, signalen, links); Claude-activiteit; wachtrij met "Goedkeuren in terminal"; live bijwerken; één instantie per datamap | U kunt mail lezen en ziet wat Claude doet; alle tests groen op Windows en Linux |
 | **2a — schrijven** | Concepten, schrijfvenster, voorstellen (antwoorden, doorsturen, archiveren, prullenbak); goedkeuren nog in de terminal | Eind-tot-eind: voorstel uit de app → goedkeuren in de terminal → verzonden naar de nagebootste server |
 | **2b — goedkeuren in de app** | Pas na een **onafhankelijke beveiligingsreview** van fase 0–2a: venster `approval`, sessie in Rust, `may_approve` voor `Gui`, CLAUDE.md bijgewerkt | Review zonder open kritieke of belangrijke bevindingen |
 | **3 — afronding** | "Toon opmaak" (ammonia + `mailview`), sync-interval (configsleutel), installatieprogramma's, documentatie, THREAT_MODEL | Pakketten gebouwd en getest |
@@ -478,6 +478,48 @@ is de meting ongeldig.
 - er is geen isolatiepatroon, geen `devtools` en geen extra plugins;
 - productiepagina's gebruiken geen `allow-scripts`, `allow-same-origin`, `srcdoc`, HTML-toekenning
   of inline script.
+
+## 10b. Resultaten fase 1 (2026-11-29)
+
+De lees-app werkt. Wat erin zit:
+
+- **Kern:** `Interface::Gui` en `Interface::GuiUntrusted`, met `trusted_view()` los van
+  `may_approve()`. `Gui` mag nog niet goedkeuren; een test bewaakt dat.
+- **Lezen:** accounts, mappen, berichtenlijst (met "Meer laden") en zoeken.
+- **Leesvenster:** platte tekst, vertrouwenslabel, beveiligingssignalen, en bijlagen die alleen
+  getoond worden.
+- **Wachtrij** met herkomst (paars **Claude**-label of *door u*), een voorvertoning en de knop
+  *Goedkeuren in terminal*. Die knop opent `mailpilot approvals review` met vaste argumenten.
+- **Claude-activiteit:** de 36 MCP-tools in gewoon Nederlands; de toolnaam wordt nooit
+  letterlijk overgenomen.
+- **Live bijwerken:** bestandsstempel van de database en het WAL-bestand. Verversen schrijft
+  niets, dus er ontstaat geen lus.
+- **Bediening:** sneltoetsen, licht en donker thema, tekstgrootte, en reload, print en het
+  contextmenu geblokkeerd.
+
+**Gemeten met `--selftest-ui`.** De echte app draait tegen fictieve gegevens van de nagebootste
+provider: drie berichten, waarvan één met vijandige HTML in onderwerp en tekst en één
+phishingbericht, plus een voorstel van "Claude" via MCP. De metingen gebeuren in de echte webview.
+
+**Resultaat: alle 14 controles geslaagd** op Windows 11 (WebView2) en Ubuntu 24.04 (WebKitGTK),
+zowel vertrouwd als in beperkte modus. Onder meer:
+
+- het vijandige onderwerp en de vijandige tekst verschijnen als letterlijke tekst;
+- er draait geen code uit de mail en er staan geen `<img>`-elementen in lijst of leesvenster;
+- het phishingsignaal wordt getoond;
+- het Claude-voorstel staat met label in de wachtrij;
+- de activiteit staat er in gewoon Nederlands.
+
+De beveiligingszelftest van fase 0 slaagt nog steeds op beide systemen.
+
+**Afwijkingen van het plan, bewust en eerlijk benoemd:**
+
+- **Eén instantie per datamap** is nog niet gebouwd. Twee vensters op dezelfde database zijn
+  veilig (WAL en vergelijken-en-vervangen), maar niet handig. Dit volgt in fase 2a.
+- **Systeemmeldingen** (de `notification`-plugin) volgen in fase 2a.
+- De app zit **nog niet in de installatieprogramma's**. Dat gebeurt in fase 3, zoals gepland.
+- Niet getest: een echte mailserver in de app, een schermlezer, en een echte Mint-desktop (alleen
+  WSLg).
 
 ## 11. Wat verandert in bestaande documenten en regels
 

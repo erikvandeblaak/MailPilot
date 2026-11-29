@@ -8,14 +8,81 @@
 </head>
 <body>
   <div id="banner" class="banner" role="alert" hidden></div>
-  <main class="welcome">
-    <h1>MailPilot</h1>
-    <p class="slogan">Uw inbox. Uw gesprek.</p>
-    <p>De grafische app is in ontwikkeling (fase 0: technische basis). Lezen, de wachtrij en
-       de Claude-activiteit komen in fase 1.</p>
-    <p>Gebruik tot die tijd het dashboard: <code>mailpilot dashboard</code>.</p>
-    <p class="muted" id="version"></p>
-  </main>
+  <header class="topbar">
+    <div class="brand"><span class="logo" aria-hidden="true">✉</span> MailPilot</div>
+    <form id="search-form" class="search" role="search">
+      <input id="search" type="search" placeholder="Zoeken in e-mail  ( / )" aria-label="Zoeken in e-mail" autocomplete="off">
+    </form>
+    <div class="chips">
+      <span id="chip-mode" class="chip" title="Beveiligingsmodus"></span>
+      <span id="chip-privacy" class="chip" title="Privacyprofiel voor AI-assistenten"></span>
+      <button id="btn-sync" class="btn" type="button" title="Nieuwe e-mail ophalen (S)">⟳ Synchroniseren</button>
+      <button id="btn-help" class="btn icon" type="button" title="Sneltoetsen (?)" aria-label="Sneltoetsen">?</button>
+    </div>
+  </header>
+
+  <div class="layout">
+    <nav class="sidebar" aria-label="Accounts en mappen">
+      <section>
+        <h2>Accounts</h2>
+        <ul id="accounts" class="nav-list"></ul>
+      </section>
+      <section>
+        <h2>Wacht op goedkeuring <span id="pending-count" class="count"></span></h2>
+        <ul id="pending" class="nav-list"></ul>
+        <p id="pending-empty" class="muted small">Niets in de wachtrij.</p>
+      </section>
+    </nav>
+
+    <section class="list-pane" aria-label="Berichten">
+      <div class="list-head">
+        <h2 id="list-title">Inbox</h2>
+        <span id="list-status" class="muted small" aria-live="polite"></span>
+      </div>
+      <ul id="messages" class="messages" role="listbox" aria-label="Berichtenlijst" tabindex="0"></ul>
+      <button id="btn-more" class="btn more" type="button" hidden>Meer laden</button>
+    </section>
+
+    <section class="reader" aria-label="Bericht" aria-live="polite">
+      <div id="reader-empty" class="empty">
+        <p>Kies een bericht om het te lezen.</p>
+        <p class="muted small">MailPilot toont e-mail als platte tekst. Afbeeldingen, scripts en
+          trackers van buiten worden nooit geladen.</p>
+      </div>
+      <article id="reader" hidden></article>
+    </section>
+  </div>
+
+  <section class="activity" aria-label="Claude-activiteit">
+    <button id="activity-toggle" class="activity-head" type="button" aria-expanded="true">
+      <span>Claude-activiteit</span><span class="muted small">wat de AI-assistent deed</span><span class="chev" aria-hidden="true">▾</span>
+    </button>
+    <ul id="activity" class="activity-list"></ul>
+  </section>
+
+  <footer class="statusbar">
+    <span id="status" aria-live="polite"></span>
+    <span class="muted">/ zoeken · S synchroniseren · ↑↓ kiezen · Enter openen · ? help</span>
+  </footer>
+
+  <div id="help" class="overlay" role="dialog" aria-modal="true" aria-labelledby="help-title" hidden>
+    <div class="dialog">
+      <h2 id="help-title">Sneltoetsen</h2>
+      <dl class="keys">
+        <dt>/</dt><dd>Zoeken</dd>
+        <dt>S</dt><dd>Synchroniseren</dd>
+        <dt>↑ ↓</dt><dd>Vorig / volgend bericht</dd>
+        <dt>Enter</dt><dd>Bericht openen</dd>
+        <dt>Esc</dt><dd>Zoeken wissen / venster sluiten</dd>
+        <dt>Ctrl + / Ctrl −</dt><dd>Tekst groter / kleiner</dd>
+        <dt>?</dt><dd>Deze hulp</dd>
+      </dl>
+      <p class="muted small">Goedkeuren gebeurt in deze versie in de terminal: kies een voorstel in
+        de wachtrij en klik op <em>Goedkeuren in terminal</em>.</p>
+      <button id="help-close" class="btn" type="button">Sluiten</button>
+    </div>
+  </div>
+
   <script src="app.js"></script>
 </body>
 </html>
