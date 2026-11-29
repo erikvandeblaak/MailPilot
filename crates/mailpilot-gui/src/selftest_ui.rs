@@ -11,6 +11,8 @@ use tauri::AppHandle;
 
 /// The check script, added to the main window as an initialization script in this mode only.
 pub const CHECKS_JS: &str = include_str!("../ui-selftest/checks.js");
+/// The check script for the approval window (types a wrong code, then the right one).
+pub const APPROVAL_CHECKS_JS: &str = include_str!("../ui-selftest/approval-checks.js");
 
 /// The simulated provider's state, to verify afterwards that nothing reached the server.
 static MOCK: OnceLock<Arc<Mutex<mailpilot_app::testkit::MockState>>> = OnceLock::new();
@@ -185,6 +187,7 @@ pub fn evaluate(trusted: bool) -> (bool, Value) {
             r("ui-chip-mode"),
         ),
     ];
+    let approval = |what: &str| crate::selftest::reports_of(crate::APPROVAL_WINDOW, what);
     let direct = r("ui-direct-propose");
     if trusted {
         checks.extend([
@@ -233,6 +236,32 @@ pub fn evaluate(trusted: bool) -> (bool, Value) {
                 ),
             ),
             (
+                "ui_review_opens_the_approval_window",
+                r("ui-review") == "opened",
+                r("ui-review"),
+            ),
+            (
+                "ui_wrong_code_refused_in_rust",
+                approval("approve-check").first().map(String::as_str)
+                    == Some("Wrong { attempt: 1 }"),
+                format!("{:?}", approval("approve-check")),
+            ),
+            (
+                "ui_right_code_accepted",
+                approval("approve-check").get(1).map(String::as_str) == Some("Ok"),
+                format!("{:?}", approval("approve-check")),
+            ),
+            (
+                "ui_approved_mail_executed",
+                approval("approve-result").first().map(String::as_str) == Some("ok succeeded"),
+                format!("{:?}", approval("approve-result")),
+            ),
+            (
+                "ui_queue_shrinks_after_approval",
+                r("ui-pending-after-approval") == "1",
+                r("ui-pending-after-approval"),
+            ),
+            (
                 "ui_hidden_bcc_shown_with_warning",
                 r("ui-bcc-value") == "verborgen@andere-partij.example"
                     && r("ui-bcc-warning") == "yes",
@@ -252,6 +281,21 @@ pub fn evaluate(trusted: bool) -> (bool, Value) {
                 direct.clone(),
             ),
             (
+                "ui_limited_approve_button_disabled",
+                r("ui-approve-button-disabled") == "yes",
+                r("ui-approve-button-disabled"),
+            ),
+            (
+                "ui_limited_review_refused_by_rust",
+                r("ui-review").starts_with("refused") && r("ui-review").contains("beperkte modus"),
+                r("ui-review"),
+            ),
+            (
+                "ui_limited_no_approval_attempt",
+                approval("approve-check").is_empty(),
+                format!("{:?}", approval("approve-check")),
+            ),
+            (
                 "ui_limited_queue_unchanged",
                 r("ui-pending-after-direct") == "1" && r("ui-pending-after-cancel") == "1",
                 format!(
@@ -263,8 +307,12 @@ pub fn evaluate(trusted: bool) -> (bool, Value) {
         ]);
     }
     checks.push((
-        "ui_nothing_reached_the_server",
-        nothing_sent(),
+        if trusted {
+            "ui_exactly_the_approved_mail_reached_the_server"
+        } else {
+            "ui_nothing_reached_the_server"
+        },
+        server_as_expected(trusted),
         sent_summary(),
     ));
     let ok = checks.iter().all(|(_, p, _)| *p);
@@ -277,21 +325,27 @@ pub fn evaluate(trusted: bool) -> (bool, Value) {
     (ok, value)
 }
 
-fn nothing_sent() -> bool {
+/// Server-side check: in trusted mode exactly one message (the approved one, to Jan) reached
+/// the simulated server and nothing else changed there; in limited mode nothing at all.
+fn server_as_expected(trusted: bool) -> bool {
     MOCK.get().is_some_and(|m| {
         m.lock()
             .map(|s| {
-                s.sent.is_empty()
-                    && s.sent_copies.is_empty()
-                    && !s.calls.iter().any(|c| {
-                        let c = c.to_ascii_lowercase();
-                        c.contains("send")
-                            || c.contains("move")
-                            || c.contains("archive")
-                            || c.contains("trash")
-                            || c.contains("flag")
-                            || c.contains("expunge")
-                    })
+                let mutations = s.calls.iter().any(|c| {
+                    let c = c.to_ascii_lowercase();
+                    c.contains("move")
+                        || c.contains("archive")
+                        || c.contains("trash")
+                        || c.contains("flag")
+                        || c.contains("expunge")
+                        || c.contains("set_read")
+                });
+                let sent_ok = if trusted {
+                    s.sent.len() == 1 && s.sent[0].1 == ["jan@client.example".to_owned()]
+                } else {
+                    s.sent.is_empty() && s.sent_copies.is_empty()
+                };
+                sent_ok && !mutations
             })
             .unwrap_or(false)
     })
@@ -310,7 +364,7 @@ fn sent_summary() -> String {
 /// Waits for the checks, prints the report and closes the app.
 pub fn finish_later(app: AppHandle, out_dir: PathBuf, trusted: bool) {
     std::thread::spawn(move || {
-        std::thread::sleep(Duration::from_secs(30));
+        std::thread::sleep(Duration::from_secs(52));
         let (ok, report) = evaluate(trusted);
         let text = serde_json::to_string_pretty(&report).unwrap_or_default();
         println!("{text}");

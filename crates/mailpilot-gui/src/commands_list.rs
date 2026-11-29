@@ -20,6 +20,11 @@ pub const COMMANDS: &[&str] = &[
     "propose_send",
     "propose_mailbox",
     "cancel_action",
+    "review_proposal",
+    "approval_open",
+    "approval_status",
+    "approve",
+    "reject",
     "approval_probe",
     "selftest_report",
 ];

@@ -541,6 +541,7 @@ impl Store {
         let interface = match iface.as_str() {
             "tui" => Interface::Tui,
             "cli_interactive" => Interface::CliInteractive,
+            "gui" => Interface::Gui,
             // Any other value cannot have been written by `approve_action`.
             _ => {
                 return Err(MailPilotError::policy(

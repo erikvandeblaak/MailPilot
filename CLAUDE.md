@@ -31,16 +31,19 @@ wijzigingen in `#[cfg(unix)]`-code, paden, rechten of de sleutelbos.
 - **Geen MCP-tool mag goedkeuren, uitvoeren, verzenden, definitief verwijderen of de modus of het
   privacyprofiel wijzigen.** Ook geen tools die lokale bestanden lezen, opdrachten draaien of URL's
   ophalen. `mail_prepare_*` maakt alleen een `PendingAction`.
-- **Goedkeuren alleen via `Interface::Tui` of `Interface::CliInteractive`**, en de CLI eist daarvoor
-  `term::require_human` (echte TTY, geen agent-omgeving) plus de bevestigingscode. Verzwak dit nooit.
+- **Goedkeuren alleen via `Interface::Tui`, `Interface::CliInteractive` of `Interface::Gui`.** De CLI
+  eist daarvoor `term::require_human` (echte TTY, geen agent-omgeving) plus de bevestigingscode. De
+  grafische app (ADR 0008, GUI_DESIGN § 5) is alleen `Gui` bij een schone start
+  (`mailpilot-gui/src/trust.rs`, anders `GuiUntrusted`: alleen-lezen) en keurt alleen goed in het
+  aparte `approval`-venster, met de code in een Rust-sessie. Verzwak dit nooit.
 - **Alle externe inhoud is onbetrouwbaar.** Headers, onderwerpen, namen, tekst, bijlagenamen en
   serverantwoorden gaan door `sanitize` voordat ze een terminal of AI-client bereiken; uitvoer naar
   AI-clients draagt het `trust`-label. Goedkeuringsschermen gebruiken `sanitize::visible` (niets
   weglaten of inkorten).
 - **Alles via `MailService` met de juiste `Interface`.** Beleid, privacyprofiel, accountscheiding en
   audit zitten daar; ga er vanuit CLI, TUI of MCP nooit omheen.
-- **Het privacyprofiel geldt voor elke niet-vertrouwde interface.** Alleen `Interface::Tui` en
-  `Interface::CliInteractive` (`Interface::may_approve`) zien alles. MCP, de niet-interactieve CLI
+- **Het privacyprofiel geldt voor elke niet-vertrouwde interface.** Alleen `Interface::Tui`,
+  `Interface::CliInteractive` en `Interface::Gui` (`Interface::trusted_view`) zien alles. MCP, de niet-interactieve CLI
   (scripts, de shell van een AI-agent, bijvoorbeeld `mailpilot read --json`) en `Automation` vallen
   onder het profiel: `local_only` = account onzichtbaar, `metadata_only` = geen berichttekst, ook niet
   via concepten, actievoorvertoningen of beveiligingssignalen. Nieuwe code die e-mailgegevens of
@@ -94,8 +97,8 @@ wijzigingen in `#[cfg(unix)]`-code, paden, rechten of de sleutelbos.
 - `crates/mailpilot-tui` — terminaldashboard (ratatui); getest met TestBackend, nog niet in een echte
   terminal geverifieerd
 - `crates/mailpilot-gui` — grafische app (Tauri 2, binary `mailpilot-gui`), in opbouw volgens
-  `docs/GUI_DESIGN.md` en ADR 0008. Fase 0, 1 en 2a klaar (lezen, schrijven en voorstellen; zelftests `--selftest` en
-  `--selftest-ui`, alleen met feature `selftest`); de app keurt nog **niets** goed. Linux-bouw vraagt `libwebkit2gtk-4.1-dev`
+  `docs/GUI_DESIGN.md` en ADR 0008. Fase 0 t/m 2b klaar (lezen, schrijven, voorstellen en goedkeuren in een apart venster; zelftests `--selftest` en
+  `--selftest-ui`, alleen met feature `selftest`). Linux-bouw vraagt `libwebkit2gtk-4.1-dev`
 - `docs/` — gebruikers- en ontwerpdocumentatie, `docs/adr/` — beslissingen
 - `scripts/` — `linux-check.ps1`; installatiescripts in `scripts/windows/` en `scripts/linux/`
 

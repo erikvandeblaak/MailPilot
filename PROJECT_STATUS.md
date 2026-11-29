@@ -164,5 +164,8 @@ daar onopgemerkt).
   bevindingen opgelost en getest (o.a. beperkte modus echt alleen-lezen, sync per interface,
   herkomstlabels, zichtbare BCC, ruimere omgevingscontrole, geen terugval bij "Goedkeuren in
   terminal"). UI-zelftest: 23/23 vertrouwd en 18/18 beperkt, op Windows en Linux.
-- De app zit in beide installatieprogramma's (Windows-onderdeel, Linux-pakket mailpilot-gui) en
-  keurt nog niets goed (fase 2b).
+- De app zit in beide installatieprogramma's (Windows-onderdeel, Linux-pakket mailpilot-gui).
+- Fase 2b (goedkeuren in de app) klaar, met uitdrukkelijke toestemming van de eigenaar: apart
+  goedkeuringsvenster, code/hash/pogingen in een Rust-sessie, max. 3 pogingen, eenmalig. UI-zelftest
+  28/28 (vertrouwd, precies 1 mail verzonden na goedkeuring) en 21/21 (beperkt, niets verzonden) op
+  Windows en Linux.

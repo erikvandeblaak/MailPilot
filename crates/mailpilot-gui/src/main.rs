@@ -4,6 +4,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod activity;
+mod approve;
 mod commands;
 mod commands_list;
 mod drafts;
@@ -84,6 +85,10 @@ fn main() -> ExitCode {
             svc,
             open_error,
             last_terminal: std::sync::Mutex::new(None),
+            approval_target: std::sync::Mutex::new(None),
+            approval: std::sync::Mutex::new(None),
+            webview_dir: webview_dir.clone(),
+            selftest_ui,
         })
         .register_uri_scheme_protocol("mailview", |_ctx, request| mailview::handle(&request))
         .invoke_handler({
@@ -106,6 +111,11 @@ fn main() -> ExitCode {
                 drafts::propose_send,
                 drafts::propose_mailbox,
                 drafts::cancel_action,
+                approve::review_proposal,
+                approve::approval_open,
+                approve::approval_status,
+                approve::approve,
+                approve::reject,
                 commands::approval_probe,
                 commands::selftest_report
             ]);
@@ -182,14 +192,14 @@ fn main() -> ExitCode {
 
 /// Every window is created here, in Rust, with the same protections (GUI_DESIGN § 5.4):
 /// navigation lock, no new windows, no downloads, incognito, own data directory.
-fn open_window(
+pub(crate) fn open_window(
     app: &AppHandle,
     label: &str,
     page: &str,
     title: &str,
     webview_dir: &std::path::Path,
     init_script: Option<&str>,
-) -> tauri::Result<()> {
+) -> tauri::Result<tauri::WebviewWindow> {
     let label_owned = label.to_owned();
     let builder = WebviewWindowBuilder::new(app, label, WebviewUrl::App(PathBuf::from(page)))
         .title(title)
@@ -217,6 +227,15 @@ fn open_window(
         Some(js) => builder.initialization_script(js),
         None => builder,
     };
-    builder.build()?;
-    Ok(())
+    builder.build()
+}
+
+/// The self-test script for the approval window (UI self-test only).
+pub(crate) fn approval_init_script(state: &commands::AppState) -> Option<&'static str> {
+    #[cfg(feature = "selftest")]
+    if state.selftest_ui {
+        return Some(selftest_ui::APPROVAL_CHECKS_JS);
+    }
+    let _ = state;
+    None
 }

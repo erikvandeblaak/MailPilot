@@ -78,6 +78,20 @@ window.addEventListener('DOMContentLoaded', () => {
       await R('ui-bcc-value', bccField ? (bccField.querySelector('input') || {}).value : '');
       await R('ui-bcc-warning', q('#reader .signal').some((x) => x.textContent.includes('BCC')) ? 'yes' : 'no');
       await R('ui-new-disabled', document.getElementById('btn-new').disabled ? 'yes' : 'no');
+      // Phase 2b: approve Claude's proposal in the approval window (trusted) or be refused.
+      const claudeItem = q('#pending li').find((li) => (li.querySelector('.badge') || {}).textContent === 'Claude');
+      let review = 'not tried';
+      if (claudeItem) {
+        claudeItem.click(); await wait(800);
+        const b = q('#reader button').find((x) => x.textContent.includes('Bekijken en goedkeuren'));
+        await R('ui-approve-button-disabled', b && b.disabled ? 'yes' : 'no');
+        const id = (await window.__TAURI__.core.invoke('pending')).find((x) => x.by === 'claude').action_id;
+        try { await window.__TAURI__.core.invoke('review_proposal', { actionId: id }); review = 'opened'; }
+        catch (e) { review = 'refused: ' + e; }
+      }
+      await R('ui-review', review);
+      await wait(review === 'opened' ? 12000 : 500);
+      await R('ui-pending-after-approval', (await window.__TAURI__.core.invoke('pending')).length);
       await R('ui-done', 'yes');
     } catch (e) {
       await R('ui-error', e && e.stack ? e.stack : e);

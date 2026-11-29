@@ -27,6 +27,15 @@ pub struct AppState {
     pub open_error: Option<String>,
     /// When a terminal was last opened (at most one per two seconds).
     pub last_terminal: std::sync::Mutex<Option<std::time::Instant>>,
+    /// The proposal chosen for the approval window (phase 2b).
+    pub approval_target: std::sync::Mutex<Option<uuid::Uuid>>,
+    /// The open approval session: code, shown hash and attempts live only here.
+    pub approval: std::sync::Mutex<Option<crate::approve::ApprovalSession>>,
+    /// Webview data directory (each window gets its own sub-directory).
+    pub webview_dir: std::path::PathBuf,
+    /// UI self-test mode (feature `selftest` only).
+    #[cfg_attr(not(feature = "selftest"), allow(dead_code))]
+    pub selftest_ui: bool,
 }
 
 /// Who made a proposal, for the label in the app. Only a human at a trusted interface counts

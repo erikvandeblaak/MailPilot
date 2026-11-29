@@ -209,8 +209,10 @@ impl ActionKind {
 /// Two separate questions (GUI_DESIGN § 5.2):
 /// - [`Interface::trusted_view`]: a human at a trusted local interface sees everything; the
 ///   privacy profile does not apply.
-/// - [`Interface::may_approve`]: may grant approvals and change security settings. Only `Tui`
-///   and `CliInteractive`; the desktop app (`Gui`) only from phase 2b on, after review.
+/// - [`Interface::may_approve`]: may grant approvals and execute them. `Tui`,
+///   `CliInteractive` and the desktop app started in a clean environment (`Gui`, since phase
+///   2b after an independent review; the app approves only in its separate approval window
+///   with the confirmation code, GUI_DESIGN § 5.7).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Interface {
@@ -238,9 +240,9 @@ impl Interface {
         }
     }
 
-    /// May grant approvals and change security settings.
+    /// May grant approvals and execute them.
     pub fn may_approve(self) -> bool {
-        matches!(self, Self::Tui | Self::CliInteractive)
+        matches!(self, Self::Tui | Self::CliInteractive | Self::Gui)
     }
 
     /// Sees everything a human at a trusted local interface may see; the privacy profile
@@ -413,8 +415,8 @@ mod tests {
         assert!(!Interface::Cli.may_approve());
         assert!(!Interface::Automation.may_approve());
         assert!(Interface::Tui.may_approve());
-        // The desktop app does not approve before phase 2b (GUI_DESIGN § 10).
-        assert!(!Interface::Gui.may_approve());
+        // The desktop app approves only when started in a clean environment (GUI_DESIGN § 5.2).
+        assert!(Interface::Gui.may_approve());
         assert!(!Interface::GuiUntrusted.may_approve());
     }
 

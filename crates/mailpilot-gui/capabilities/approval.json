@@ -1,6 +1,14 @@
 {
   "identifier": "approval",
-  "description": "Goedkeuringsvenster: alleen de goedkeuringscommando's, geen core-rechten.",
-  "windows": ["approval"],
-  "permissions": ["allow-approval-probe"]
+  "description": "Goedkeuringsvenster (fase 2b): alleen de goedkeuringscommando's, geen core-rechten.",
+  "windows": [
+    "approval"
+  ],
+  "permissions": [
+    "allow-approval-probe",
+    "allow-approval-open",
+    "allow-approval-status",
+    "allow-approve",
+    "allow-reject"
+  ]
 }

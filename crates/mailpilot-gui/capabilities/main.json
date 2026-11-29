@@ -23,6 +23,7 @@
     "allow-draft-reply",
     "allow-draft-save",
     "allow-drafts",
-    "allow-selftest-report"
+    "allow-selftest-report",
+    "allow-review-proposal"
   ]
 }

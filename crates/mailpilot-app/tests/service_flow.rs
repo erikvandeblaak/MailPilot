@@ -821,7 +821,7 @@ async fn desktop_app_trust_follows_the_startup_decision() {
         1,
         "the trusted app sees the Local Only account"
     );
-    assert!(!Interface::Gui.may_approve());
+    assert!(Interface::Gui.may_approve());
     assert!(!Interface::GuiUntrusted.may_approve());
 }
 

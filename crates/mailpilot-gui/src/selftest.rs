@@ -48,6 +48,17 @@ pub fn report_of(label: &str, what: &str) -> Option<String> {
         .map(|(_, _, d)| d.clone())
 }
 
+/// All details of reports `what` from window `label`, in order.
+pub fn reports_of(label: &str, what: &str) -> Vec<String> {
+    let m = LOG.get_or_init(|| Mutex::new(Log::default()));
+    let l = m.lock().unwrap_or_else(|p| p.into_inner());
+    l.reports
+        .iter()
+        .filter(|(lb, w, _)| lb == label && w == what)
+        .map(|(_, _, d)| d.clone())
+        .collect()
+}
+
 pub fn record_report(label: &str, what: &str, detail: &str) {
     with_log(|l| l.reports.push((label.into(), what.into(), detail.into())));
 }

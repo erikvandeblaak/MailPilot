@@ -425,7 +425,7 @@ schone start, en hij zou alleen schijnzekerheid geven. Het restrisico staat in �
 | **0 — spike** ✓ | Kale app op Windows en Mint. Bewijzen: (a) capabilities per venster en de drielijstentest; (b) sandbox-frame via `mailview` zonder IPC en zonder script; (c) CSP met nonces werkt met `withGlobalTauri` zonder bundler; (d) de omgevingscontroles; (e) `incognito` en `data_directory`; (f) navigatieslot | Elk punt aangetoond met een test of een gedocumenteerde meting, op beide systemen |
 | **1 — lees-app** ✓ | `Interface::Gui`/`GuiUntrusted` met `trusted_view`; accounts, mappen, lijst, lezen (platte tekst, signalen, links); Claude-activiteit; wachtrij met "Goedkeuren in terminal"; live bijwerken; één instantie per datamap | U kunt mail lezen en ziet wat Claude doet; alle tests groen op Windows en Linux |
 | **2a — schrijven** ✓ | Concepten, schrijfvenster, voorstellen (antwoorden, doorsturen, archiveren, prullenbak); goedkeuren nog in de terminal | Eind-tot-eind: voorstel uit de app → goedkeuren in de terminal → verzonden naar de nagebootste server |
-| **2b — goedkeuren in de app** | Pas na een **onafhankelijke beveiligingsreview** van fase 0–2a: venster `approval`, sessie in Rust, `may_approve` voor `Gui`, CLAUDE.md bijgewerkt | Review zonder open kritieke of belangrijke bevindingen |
+| **2b — goedkeuren in de app** ✓ | Pas na een **onafhankelijke beveiligingsreview** van fase 0–2a: venster `approval`, sessie in Rust, `may_approve` voor `Gui`, CLAUDE.md bijgewerkt | Review zonder open kritieke of belangrijke bevindingen |
 | **3 — afronding** | "Toon opmaak" (ammonia + `mailview`), sync-interval (configsleutel), installatieprogramma's, documentatie, THREAT_MODEL | Pakketten gebouwd en getest |
 | **4 — optioneel** | Windows Hello / polkit vóór verzenden | — |
 
@@ -604,11 +604,43 @@ Volgens de review mag fase 2b doorgaan nu bevindingen 1–6 zijn opgelost. Voorw
 het `approval`-venster alleen vanuit Rust ontstaat, en dat `approve` het vensterlabel en de
 pagina-URL controleert.
 
+## 10e. Resultaten fase 2b (2026-11-29)
+
+De eigenaar gaf uitdrukkelijk toestemming om `Interface::Gui` te laten goedkeuren onder de
+voorwaarden van § 5.2 en § 5.7. CLAUDE.md is daarop bijgewerkt.
+
+**Wat erin zit:**
+
+- **Kern:** `may_approve()` geldt nu ook voor `Gui`, en de opslag accepteert de herkomst `gui`.
+  `GuiUntrusted` mag niet goedkeuren; een test bewaakt dat.
+- **Openen:** *Bekijken en goedkeuren…* in het hoofdvenster roept `review_proposal` aan. Rust maakt
+  het venster `approval`, met `content_protected` en een eigen webviewmap. Het commando is
+  **async**: een venster maken vanuit een synchroon commando liep op Windows vast; de zelftest
+  vond dat.
+- **Goedkeuren** (`approve.rs`):
+  - de sessie (actie, getoonde hash, code, pogingen) staat in Rust;
+  - `approval_open` maakt de code en geeft hem alleen als antwoord aan het `approval`-venster;
+  - `approve(code)` controleert het venster (label en pagina `approval.html`) en de 1 s wachttijd,
+    staat hooguit 3 pogingen toe en is eenmalig;
+  - daarna volgt `approve_and_execute(id, hash uit de sessie, Gui)`;
+  - `reject` en `approval_status` werken op dezelfde sessie. Het venster sluit het aanbod zodra
+    het voorstel elders verandert of verloopt.
+- **Goedkeuringsvenster:** alleen tekst, geen frames, geen sneltoetsen van één letter; herladen,
+  printen en het contextmenu zijn geblokkeerd.
+
+**Gemeten met `--selftest-ui`, op Windows 11 en Ubuntu 24.04:**
+
+| | Vertrouwd | Beperkt |
+|---|---|---|
+| Resultaat | **28/28** | **21/21** |
+| Wat gecontroleerd is | Het goedkeuringsvenster opent. Een verkeerde code wordt in Rust geweigerd (`Wrong { attempt: 1 }`), de juiste geaccepteerd. De mail wordt uitgevoerd (`succeeded`) en de wachtrij krimpt. **Precies één bericht, aan de juiste ontvanger, bereikte de nagebootste server**, en verder veranderde daar niets | De knop staat uit. `review_proposal` wordt in Rust geweigerd, er is geen goedkeuringspoging, en de server ontving niets |
+
+Unit-tests: wachttijd, juiste code (hoofdletterongevoelig) en drie onjuiste codes.
+
 ## 11. Wat verandert in bestaande documenten en regels
 
-- **CLAUDE.md, pas in fase 2b:** de regel *"Goedkeuren alleen via `Interface::Tui` of
-  `Interface::CliInteractive`"* wordt uitgebreid met `Interface::Gui` onder de voorwaarden van
-  § 5.2 en § 5.7. Tot die tijd geldt de regel ongewijzigd, ook voor de app.
+- **CLAUDE.md (gedaan in fase 2b, met uitdrukkelijke toestemming van de eigenaar):** de regel
+  over goedkeuren noemt nu ook `Interface::Gui`, onder de voorwaarden van § 5.2 en § 5.7.
 - **SECURITY_ARCHITECTURE, THREAT_MODEL, ARCHITECTURE:** de app, T8–T10 en de restrisico's van
   § 5.9.
 - **README:** "terminalclient met grafische app".

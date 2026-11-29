@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="nl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MailPilot – goedkeuren</title>
+  <link rel="stylesheet" href="app.css">
+  <link rel="stylesheet" href="approval.css">
+</head>
+<body class="approval">
+  <main id="main" aria-live="polite">
+    <h1 id="title">Voorstel laden…</h1>
+    <p id="by"></p>
+    <dl id="facts" class="headers"></dl>
+    <pre id="preview" class="preview" tabindex="0" aria-label="Volledige inhoud van het voorstel"></pre>
+    <form id="confirm" class="confirm" hidden autocomplete="off">
+      <label for="code-input">Typ de code <strong id="code" class="code"></strong> om goed te keuren:</label>
+      <input id="code-input" type="text" inputmode="text" maxlength="8" spellcheck="false" autocomplete="off" aria-describedby="attempts">
+      <span id="attempts" class="muted small"></span>
+      <div class="actions">
+        <button id="btn-reject" class="btn danger" type="button">Afwijzen</button>
+        <button id="btn-approve" class="btn primary" type="submit">Goedkeuren</button>
+      </div>
+    </form>
+    <p id="message" role="status"></p>
+    <button id="btn-close" class="btn" type="button" hidden>Sluiten</button>
+  </main>
+  <script src="approval.js"></script>
+</body>
+</html>

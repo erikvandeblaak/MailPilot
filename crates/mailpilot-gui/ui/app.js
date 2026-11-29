@@ -433,7 +433,13 @@
     frag.appendChild(dl);
     frag.appendChild(el('pre', { cls: 'preview', text: p.preview }));
     const trusted = state.status && state.status.trusted;
-    const btn = el('button', { cls: 'btn primary', text: 'Goedkeuren in terminal', attrs: { type: 'button' } });
+    // Approve in the app: Rust opens the separate approval window (only after this click).
+    const bApprove = el('button', { cls: 'btn primary', text: 'Bekijken en goedkeuren…', attrs: { type: 'button' } });
+    if (!trusted) bApprove.disabled = true;
+    bApprove.addEventListener('click', async () => {
+      try { await call('review_proposal', { actionId: p.action_id }); status('Goedkeuringsvenster geopend.'); } catch { /* shown */ }
+    });
+    const btn = el('button', { cls: 'btn', text: 'Goedkeuren in terminal', attrs: { type: 'button' } });
     if (!trusted) btn.disabled = true;
     btn.addEventListener('click', async () => {
       try { await call('open_in_terminal'); status('Terminal geopend: keur daar goed met de code van 4 letters.'); } catch { /* shown */ }
@@ -443,9 +449,9 @@
     bCancel.addEventListener('click', async () => {
       try { await call('cancel_action', { actionId: p.action_id }); await loadPending(); closeReader(); status('Voorstel ingetrokken; er wordt niets uitgevoerd.'); } catch { /* shown */ }
     });
-    frag.appendChild(el('div', { cls: 'actions' }, btn, bCancel,
+    frag.appendChild(el('div', { cls: 'actions' }, bApprove, btn, bCancel,
       el('span', { cls: 'muted small', text: trusted
-        ? 'Er wordt niets verzonden of gewijzigd zonder uw goedkeuring met code in de terminal.'
+        ? 'Er wordt niets verzonden of gewijzigd zonder uw goedkeuring met de code van 4 letters.'
         : 'Beperkte modus: goedkeuren kan alleen in een eigen terminal.' })));
     showReader(frag);
   }
