@@ -1,0 +1,9 @@
+/target
+/dist
+/out
+# Local secrets / test data never committed
+*.db
+*.db-wal
+*.db-shm
+client_secret*.json
+.env

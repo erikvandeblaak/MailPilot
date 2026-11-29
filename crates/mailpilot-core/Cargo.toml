@@ -1,0 +1,23 @@
+[package]
+name = "mailpilot-core"
+description = "MailPilot domain model, security policy, approval engine and sanitisation (no I/O)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+authors.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+async-trait = "0.1.92"
+base64 = "0.23.1"
+hex = "0.4.3"
+jiff = { version = "1.0.3", features = ["serde"] }
+regex = "1.13.2"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+sha2 = "0.11.2"
+uuid = { version = "1.29.3", features = ["v4", "serde"] }
+
+[lints]
+workspace = true

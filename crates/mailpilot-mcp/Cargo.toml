@@ -1,0 +1,30 @@
+[package]
+name = "mailpilot-mcp"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+publish.workspace = true
+homepage.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+anyhow = "1.0.105"
+jiff = "1.0.3"
+mailpilot-app = { version = "0.1.0", path = "../mailpilot-app" }
+mailpilot-core = { version = "0.1.0", path = "../mailpilot-core" }
+mailpilot-storage = { version = "0.1.0", path = "../mailpilot-storage" }
+rmcp = { version = "3.12.0", features = ["server", "macros", "transport-io", "schemars"] }
+schemars = "1.2.3"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread", "io-std"] }
+tracing = "0.1.44"
+uuid = "1.29.3"
+
+[dev-dependencies]
+mailpilot-app = { path = "../mailpilot-app", features = ["testkit"] }
+tempfile = "3"
+
+[lints]
+workspace = true

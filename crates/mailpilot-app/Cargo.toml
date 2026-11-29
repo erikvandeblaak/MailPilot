@@ -1,0 +1,39 @@
+[package]
+name = "mailpilot-app"
+description = "MailPilot application layer: configuration, paths, credentials, services, approval executor"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+authors.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+async-trait = "0.1.92"
+directories = "6.0.0"
+hex = "0.4.3"
+jiff = { version = "1.0.3", features = ["serde"] }
+keyring = "4.2.0"
+mailpilot-core = { path = "../mailpilot-core" }
+mailpilot-gmail = { version = "0.1.0", path = "../mailpilot-gmail" }
+mailpilot-imap = { version = "0.1.0", path = "../mailpilot-imap" }
+mailpilot-storage = { path = "../mailpilot-storage" }
+rustls-pki-types = "1.16.0"
+secrecy = "0.10.3"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+tokio = { version = "1.54.1", features = ["rt", "sync", "time", "macros"] }
+toml = "1.2.3"
+tracing = "0.1.44"
+uuid = { version = "1.29.3", features = ["v4", "serde"] }
+
+[features]
+testkit = []
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+mailpilot-app = { path = ".", features = ["testkit"] }
+tempfile = "3.27.0"
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros"] }

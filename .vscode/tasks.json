@@ -1,0 +1,137 @@
+{
+    // Ctrl+Shift+B = Build, "Tasks: Run Test Task" = Test,
+    // "Tasks: Run Task" → "Kwaliteitspoort" = fmt-check → clippy → tests.
+    // Every task runs with an isolated profile in target/dev/home (MAILPILOT_HOME), never your
+    // real MailPilot configuration, database or keyring entries.
+    "version": "2.0.0",
+    "options": {
+        "env": {
+            "MAILPILOT_HOME": "${workspaceFolder}/target/dev/home",
+            "RUST_BACKTRACE": "1"
+        }
+    },
+    "tasks": [
+        // --- Build ------------------------------------------------------------------
+        {
+            "label": "Build",
+            "type": "cargo",
+            "command": "build",
+            "args": ["--workspace", "--all-targets"],
+            "problemMatcher": ["$rustc"],
+            "group": { "kind": "build", "isDefault": true }
+        },
+        {
+            "label": "Release build",
+            "type": "cargo",
+            "command": "build",
+            "args": ["--workspace", "--release"],
+            "problemMatcher": ["$rustc"],
+            "group": "build"
+        },
+
+        // --- Kwaliteit ----------------------------------------------------------------
+        {
+            "label": "Test",
+            "type": "cargo",
+            "command": "test",
+            "args": ["--workspace", "--no-fail-fast"],
+            "options": { "env": { "MAILPILOT_HOME": "${workspaceFolder}/target/dev/home", "RUST_BACKTRACE": "1" } },
+            "problemMatcher": ["$rustc"],
+            "group": { "kind": "test", "isDefault": true },
+            "presentation": { "group": "gate" }
+        },
+        {
+            "label": "Integratietests",
+            "detail": "Alleen de tests in crates/*/tests (cargo test --workspace --tests)",
+            "type": "cargo",
+            "command": "test",
+            "args": ["--workspace", "--tests"],
+            "options": { "env": { "MAILPILOT_HOME": "${workspaceFolder}/target/dev/home", "RUST_BACKTRACE": "1" } },
+            "problemMatcher": ["$rustc"],
+            "group": "test"
+        },
+        {
+            "label": "Clippy",
+            "type": "cargo",
+            "command": "clippy",
+            "args": ["--workspace", "--all-targets", "--", "-D", "warnings"],
+            "problemMatcher": ["$rustc"],
+            "presentation": { "group": "gate" }
+        },
+        {
+            "label": "Formatteren",
+            "type": "cargo",
+            "command": "fmt",
+            "args": ["--all"],
+            "problemMatcher": []
+        },
+        {
+            "label": "Formattering controleren",
+            "type": "cargo",
+            "command": "fmt",
+            "args": ["--all", "--", "--check"],
+            "problemMatcher": [],
+            "presentation": { "group": "gate" }
+        },
+        {
+            "label": "Security audit",
+            "detail": "cargo deny check: advisories, licenties, bans, bronnen (deny.toml)",
+            "type": "shell",
+            "command": "cargo deny check",
+            "problemMatcher": []
+        },
+        {
+            "label": "Kwaliteitspoort",
+            "detail": "Formattering controleren → Clippy (-D warnings) → Test",
+            "dependsOrder": "sequence",
+            "dependsOn": ["Formattering controleren", "Clippy", "Test"],
+            "problemMatcher": []
+        },
+        {
+            "label": "Clippy Linux (WSL)",
+            "detail": "Kopieert de repo naar ~/mailpilot-check in WSL Ubuntu en draait fmt-check, clippy en alle tests",
+            "type": "shell",
+            "command": "pwsh -NoProfile -File ${workspaceFolder}/scripts/linux-check.ps1",
+            "problemMatcher": []
+        },
+
+        // --- Starten (geïsoleerd testprofiel) -------------------------------------------
+        {
+            "label": "Dashboard starten",
+            "type": "cargo",
+            "command": "run",
+            "args": ["--", "dashboard"],
+            "options": { "env": { "MAILPILOT_HOME": "${workspaceFolder}/target/dev/home", "RUST_BACKTRACE": "1" } },
+            "isBackground": true,
+            "presentation": { "focus": true, "panel": "dedicated" },
+            "problemMatcher": []
+        },
+        {
+            "label": "MCP-server starten",
+            "detail": "stdio-server: wacht op JSON-RPC op stdin (stoppen met Ctrl+C)",
+            "type": "cargo",
+            "command": "run",
+            "args": ["--", "mcp"],
+            "options": { "env": { "MAILPILOT_HOME": "${workspaceFolder}/target/dev/home", "RUST_BACKTRACE": "1" } },
+            "isBackground": true,
+            "presentation": { "panel": "dedicated" },
+            "problemMatcher": []
+        },
+        {
+            "label": "Doctor",
+            "type": "cargo",
+            "command": "run",
+            "args": ["--", "doctor"],
+            "options": { "env": { "MAILPILOT_HOME": "${workspaceFolder}/target/dev/home", "RUST_BACKTRACE": "1" } },
+            "problemMatcher": ["$rustc"]
+        },
+
+        // --- Packaging -----------------------------------------------------------
+        {
+            "label": "Windows-pakket bouwen (zip)",
+            "type": "shell",
+            "command": "pwsh -NoProfile -File ${workspaceFolder}/scripts/windows/package.ps1",
+            "problemMatcher": []
+        }
+    ]
+}

@@ -1,0 +1,10 @@
+{
+    "recommendations": [
+        // Rust: language server (clippy on save, test explorer, Run/Debug code lenses)
+        "rust-lang.rust-analyzer",
+        // Cargo.toml / deny.toml / config.toml
+        "tamasfe.even-better-toml",
+        // Debugger (CodeLLDB): binary and tests, Windows and Linux/WSL
+        "vadimcn.vscode-lldb"
+    ]
+}

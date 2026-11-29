@@ -1,0 +1,63 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  # Reused by release.yml: a release is only built after the same checks pass on the tag.
+  workflow_call:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  rust:
+    name: rust (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Format
+        run: cargo fmt --all -- --check
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Tests
+        run: cargo test --workspace --no-fail-fast
+        env:
+          # Isolated profile: never a real configuration, database or keyring service name.
+          # The tests need no credentials and no Secret Service / Credential Manager entries.
+          MAILPILOT_HOME: ${{ runner.temp }}/mailpilot-home
+          RUST_BACKTRACE: 1
+      - name: Release build
+        run: cargo build --workspace --release
+
+  supply-chain:
+    name: cargo deny
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check advisories licenses bans sources
+
+  secrets:
+    name: secret scan (gitleaks)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0 # gitleaks scans the pushed commit range
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          # Built-in token of the workflow run (read-only here); no other credentials are used.
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

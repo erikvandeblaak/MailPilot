@@ -1,0 +1,126 @@
+{
+    // F5 = first configuration. CodeLLDB (vadimcn.vscode-lldb) on Windows and Linux/WSL.
+    // All configurations use an isolated profile (MAILPILOT_HOME = target/dev/home) — never
+    // your real MailPilot configuration, database or keyring entries.
+    "version": "0.2.0",
+    "inputs": [
+        {
+            "id": "crate",
+            "type": "pickString",
+            "description": "Welke crate wil je testen/debuggen?",
+            "options": [
+                "mailpilot-core",
+                "mailpilot-storage",
+                "mailpilot-app",
+                "mailpilot-imap",
+                "mailpilot-mcp",
+                "mailpilot-tui",
+                "mailpilot-cli"
+            ],
+            "default": "mailpilot-core"
+        },
+        {
+            "id": "testFilter",
+            "type": "promptString",
+            "description": "Testnaam-filter (leeg = alle tests)",
+            "default": ""
+        }
+    ],
+    "configurations": [
+        {
+            "name": "Dashboard — Debug (testprofiel)",
+            "type": "lldb",
+            "request": "launch",
+            "cargo": {
+                "args": ["build", "--bin=mailpilot", "--package=mailpilot-cli"],
+                "filter": { "name": "mailpilot", "kind": "bin" }
+            },
+            "args": ["dashboard"],
+            "cwd": "${workspaceFolder}",
+            // The TUI needs a real terminal.
+            "terminal": "integrated",
+            "env": {
+                "RUST_BACKTRACE": "1",
+                "MAILPILOT_HOME": "${workspaceFolder}/target/dev/home"
+            }
+        },
+        {
+            "name": "Doctor — Debug (testprofiel)",
+            "type": "lldb",
+            "request": "launch",
+            "cargo": {
+                "args": ["build", "--bin=mailpilot", "--package=mailpilot-cli"],
+                "filter": { "name": "mailpilot", "kind": "bin" }
+            },
+            "args": ["doctor"],
+            "cwd": "${workspaceFolder}",
+            "terminal": "integrated",
+            "env": {
+                "RUST_BACKTRACE": "1",
+                "MAILPILOT_HOME": "${workspaceFolder}/target/dev/home"
+            }
+        },
+        {
+            "name": "MCP-server — Debug (stdio, testprofiel)",
+            "type": "lldb",
+            "request": "launch",
+            "cargo": {
+                "args": ["build", "--bin=mailpilot", "--package=mailpilot-cli"],
+                "filter": { "name": "mailpilot", "kind": "bin" }
+            },
+            "args": ["mcp"],
+            "cwd": "${workspaceFolder}",
+            // JSON-RPC over stdin/stdout: type or paste requests in the integrated terminal.
+            "terminal": "integrated",
+            "env": {
+                "RUST_BACKTRACE": "1",
+                "MAILPILOT_HOME": "${workspaceFolder}/target/dev/home"
+            }
+        },
+        {
+            "name": "Tests debuggen: unit-tests van een crate",
+            "type": "lldb",
+            "request": "launch",
+            "cargo": {
+                "args": ["test", "--no-run", "--lib", "--package=${input:crate}"],
+                "filter": { "kind": "lib" }
+            },
+            "args": ["${input:testFilter}"],
+            "cwd": "${workspaceFolder}",
+            "env": {
+                "RUST_BACKTRACE": "1",
+                "MAILPILOT_HOME": "${workspaceFolder}/target/dev/home"
+            }
+        },
+        {
+            "name": "Tests debuggen: unit-tests van de binary (mailpilot-cli)",
+            "type": "lldb",
+            "request": "launch",
+            "cargo": {
+                "args": ["test", "--no-run", "--bin=mailpilot", "--package=mailpilot-cli"],
+                "filter": { "name": "mailpilot", "kind": "bin" }
+            },
+            "args": ["${input:testFilter}"],
+            "cwd": "${workspaceFolder}",
+            "env": {
+                "RUST_BACKTRACE": "1",
+                "MAILPILOT_HOME": "${workspaceFolder}/target/dev/home"
+            }
+        },
+        {
+            "name": "Tests debuggen: integratietest 'adversarial' van een crate",
+            "type": "lldb",
+            "request": "launch",
+            "cargo": {
+                "args": ["test", "--no-run", "--test=adversarial", "--package=${input:crate}"],
+                "filter": { "name": "adversarial", "kind": "test" }
+            },
+            "args": ["${input:testFilter}"],
+            "cwd": "${workspaceFolder}",
+            "env": {
+                "RUST_BACKTRACE": "1",
+                "MAILPILOT_HOME": "${workspaceFolder}/target/dev/home"
+            }
+        }
+    ]
+}

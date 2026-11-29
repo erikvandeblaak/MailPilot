@@ -1,0 +1,119 @@
+# Release build: runs only for tags vX.Y.Z, and only after the complete CI workflow (format,
+# clippy, tests on Windows and Linux, cargo-deny, gitleaks) has passed on that tag.
+#
+# Output: one workflow artifact with
+#   mailpilot-<version>-windows-x86_64.zip
+#   mailpilot-<version>-linux-x86_64.tar.gz
+#   SHA256SUMS.txt
+#
+# Nothing is published and nothing is signed: no publishing secrets, no auto-updater. Download
+# the artifact, verify it (sha256sum -c SHA256SUMS.txt) and attach it to a GitHub release by hand.
+#
+# No caches on purpose: release builds start from a clean runner (no cache poisoning).
+# Actions are pinned to commit SHAs (tag in the comment).
+
+name: Release
+
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  windows:
+    needs: ci
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: stable
+      - name: Version must match the tag
+        shell: pwsh
+        env:
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          $cargo = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"$').Matches[0].Groups[1].Value
+          $tag = $env:REF_NAME.TrimStart('v')
+          if ($tag -notmatch '^\d+\.\d+\.\d+$') { throw "tag v$tag is not vX.Y.Z" }
+          if ($cargo -ne $tag) { throw "tag $tag, Cargo.toml $cargo" }
+      - name: Package
+        shell: pwsh
+        run: ./scripts/windows/package.ps1
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: package-windows
+          path: dist/*.zip
+          if-no-files-found: error
+
+  linux:
+    needs: ci
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: stable
+      - name: Version must match the tag
+        env:
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          cargo_version="$(grep -m1 '^version = ' Cargo.toml | cut -d'"' -f2)"
+          if [ "v$cargo_version" != "$REF_NAME" ]; then
+            echo "tag $REF_NAME, Cargo.toml $cargo_version" >&2
+            exit 1
+          fi
+      - name: Package
+        run: bash scripts/linux/package.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: package-linux
+          path: dist/*.tar.gz
+          if-no-files-found: error
+
+  checksums:
+    name: release files + SHA256SUMS
+    needs: [windows, linux]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      # gh is preinstalled on the runner; the built-in token only reads this run's artifacts.
+      - name: Download packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          mkdir release
+          gh run download "$RUN_ID" --name package-windows --name package-linux --dir tmp
+          find tmp -type f \( -name '*.zip' -o -name '*.tar.gz' \) -exec mv {} release/ \;
+      - name: SHA256SUMS
+        working-directory: release
+        run: |
+          test "$(ls | wc -l)" -eq 2
+          sha256sum -- * > SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+          cat SHA256SUMS.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: mailpilot-${{ github.ref_name }}-unsigned
+          path: release/
+          if-no-files-found: error

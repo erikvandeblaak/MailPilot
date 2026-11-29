@@ -1,0 +1,33 @@
+# cargo-deny configuration (CI: `cargo deny check`).
+[graph]
+all-features = false
+
+[advisories]
+version = 2
+yanked = "deny"
+
+[licenses]
+version = 2
+confidence-threshold = 0.9
+# Permissive and weak-copyleft licenses only. Every entry is present in the dependency tree
+# (`cargo deny list`); nothing is allowed "just in case".
+allow = [
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception", # rustix, linux-raw-sys, wasi
+    "MIT",
+    "BSD-3-Clause",                   # subtle
+    "ISC",                            # ring, rustls-webpki, untrusted
+    "Unicode-3.0",                    # icu_* / zerovec (IDNA for url, lettre)
+    "Zlib",                           # foldhash
+    "MPL-2.0",                        # option-ext (via directories); file-level weak copyleft, unmodified
+    "CDLA-Permissive-2.0",            # webpki-root-certs (Mozilla CA bundle, data only)
+]
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+allow-wildcard-paths = true
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

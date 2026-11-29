@@ -1,0 +1,125 @@
+# MailPilot — projectstatus
+
+_Laatst bijgewerkt: 2026-11-29_
+
+Legenda: **G** = geïmplementeerd · **AT** = geautomatiseerd getest · **HT** = handmatig getest ·
+**LV** = live geverifieerd (echte provider of echte client) · **NV** = nog niet geverifieerd
+
+**Nog nergens live geverifieerd:** er is geen verbinding gemaakt met een echt Protagonist- of
+Gmail-account, MailPilot is niet in een echte Claude Code- of Codex-sessie als MCP-server gebruikt,
+en het dashboard is niet in een echte interactieve terminal bediend. Alles hieronder met "AT" is
+getest tegen nagebootste servers, een nagebootste provider of een testterminal.
+
+## Overzicht
+
+| Onderdeel | Status | Waar |
+|---|---|---|
+| Domeinmodel, account-gebonden ids, validatie (header-injectie, exacte adressen) | G, AT | `crates/mailpilot-core` |
+| Securitymodi, privacyprofielen, centrale policy | G, AT | `mailpilot-core/src/policy.rs` |
+| Approval engine (hash, binding aan getoonde inhoud, single-use, expiry, state machine) | G, AT | `mailpilot-core/src/approval.rs` |
+| Sanitisatie + `visible()` voor goedkeuringsschermen | G, AT | `mailpilot-core/src/sanitize.rs` |
+| Prompt-injectie- en phishingsignalen (signalering, geen grens) | G, AT | `mailpilot-core/src/{injection,phishing}.rs` |
+| Redactie secrets / persoonsgegevens | G, AT | `mailpilot-core/src/redact.rs` |
+| SQLite-opslag (WAL, CAS-overgangen, hash-chain audit, cache, crash-recovery) | G, AT | `crates/mailpilot-storage` |
+| Config (strikt TOML, geen secrets), paden (`MAILPILOT_HOME`), keyring v4 | G, AT; keyring HT (Windows Credential Manager beschikbaar volgens doctor) | `crates/mailpilot-app` |
+| Applicatieservice (policy/privacy/audit centraal), analyse (briefing, statistiek, opvolging, opruimen, stijl) | G, AT (mock-provider) | `mailpilot-app/src/{service,analysis}.rs` |
+| Privacyprofiel voor elke niet-vertrouwde interface (MCP én niet-interactieve CLI) bij lezen, lijsten, zoeken, conversaties, concepten maken/wijzigen en voorstellen | G, AT (`adversarial_service.rs`, `adversarial_mcp.rs`) | `service.rs` (`ai_gate`, `content_policy`, `action_view_for`) |
+| Configuratiewijzigingen van een ander proces direct overnemen (`refresh_config`) | G, AT | `service.rs` |
+| IMAP-provider (async-imap, TLS/STARTTLS, MOVE/UIDPLUS, UIDVALIDITY-controle) | G, AT tegen lokale TLS-testserver (volledig op Linux/CI; op deze Windows-machine grotendeels overgeslagen, zie hieronder) — **LV: nee** | `crates/mailpilot-imap/src/imap.rs` |
+| `ca_file` per `[accounts.x.imap]`/`[accounts.x.smtp]` (alleen die CA vertrouwd; hostnaamcontrole blijft aan) | G, AT (IMAP: `untrusted_certificate_is_rejected`, `intercepted_tls_is_refused_for_pinned_server`) — **LV: nee** | `mailpilot-imap/src/tls.rs`, `smtp.rs` |
+| SMTP-verzending (lettre 0.11.24, uitkomstclassificatie, geen auto-retry) | G, AT (unit) — **LV: nee** | `mailpilot-imap/src/smtp.rs` |
+| MIME parse/build (CRLF, geen Bcc-header, threading) | G, AT | `mailpilot-imap/src/mime.rs` |
+| Gmail-provider (REST-API, lezen, zoeken, conversaties, labels, archiveren, prullenbak, verzenden) | G, AT **alleen tegen een lokale nagebootste API** (`tests/mock_api.rs`) — **LV: nee** | `crates/mailpilot-gmail/src/{api,provider}.rs` |
+| Gmail-OAuth (loopback op 127.0.0.1, PKCE S256, `state`) en `mailpilot accounts add-gmail` | G; AT alleen voor PKCE, de autorisatie-URL en het ontleden van de redirect (unit). De volledige browserstroom, token-uitwisseling en intrekken bij Google: **NV** | `mailpilot-gmail/src/oauth.rs`, `mailpilot-cli/src/setup.rs` |
+| MCP-server (rmcp 3.12, 36 tools, stdio) | G, AT (protocoltests + vijandige scenario's) — Claude Code/Codex live: **NV** | `crates/mailpilot-mcp` |
+| CLI (alle commando's, `--json`, exitcodes, wizard, doctor, install claude/codex) | G, AT (deels), HT (help/version/doctor/mcp/goedkeuring-weigering) | `crates/mailpilot-cli` |
+| Vertrouwde goedkeuring (TTY + agent-detectie + bevestigingscode) | G, AT, HT (weigering binnen Claude Code geverifieerd) | `mailpilot-cli/src/{term,approvals}.rs`, TUI |
+| Terminaldashboard (ratatui 0.30, modals, compact/ASCII) | G, AT (TestBackend) — interactief in echte terminal: **NV** | `crates/mailpilot-tui` |
+| Logbestand `<data>/logs/mailpilot.log` | G; niet apart getest | `mailpilot-cli/src/main.rs` (`init_logging`) |
+| Automatiseringsregels (Automation Mode) | **gepland**; de modus gedraagt zich nu als Approval | — |
+| Concepten opslaan bij de provider | servicefunctie en providercode bestaan (`save_provider_draft`), maar geen interface roept ze aan | `service.rs` |
+
+## Testresultaten
+
+Gemeten op 2026-11-29 op Windows 11 bij het bijwerken van deze documentatie:
+
+| Opdracht | Windows 11 | WSL Ubuntu 24.04 |
+|---|---|---|
+| `cargo test --workspace --no-fail-fast` | **233 geslaagd, 0 gefaald, 0 genegeerd** | **233 geslaagd, 0 gefaald, 0 genegeerd** (gemeten 2026-11-29, na de laatste privacyfixes) |
+| `cargo clippy --workspace --all-targets -- -D warnings` | schoon | schoon volgens de laatste run van de ontwikkelaar; niet opnieuw gemeten |
+| `cargo deny check` (cargo-deny 0.22.1) | advisories ok, bans ok, licenses ok, sources ok | — |
+| `cargo fmt --all -- --check` | in deze ronde niet uitgevoerd | niet opnieuw gemeten |
+
+Verdeling van de (eerdere) 229 tests op Windows — inmiddels 233 door extra regressietests: app 13 + 8 (`adversarial_service`) + 17 (`service_flow`),
+cli 6, core 60 + 22 (`adversarial`), gmail 8 + 6 (`mock_api`), imap 22 + 7 (`imap_server`),
+mcp 9 (`adversarial_mcp`) + 7 (`protocol`), storage 22 + 10 (`adversarial`), tui 2 + 10 (`render`).
+
+**Kanttekening bij het Windows-cijfer.** Op deze ontwikkelmachine onderschept Norton ook
+TLS-verbindingen naar localhost. De protocoltests in `crates/mailpilot-imap/tests/imap_server.rs`
+detecteren dat en slaan hun inhoud dan over met de melding "TLS-interceptie gedetecteerd … protocoltest
+overgeslagen op deze machine". Ze tellen wel als geslaagd. Op deze machine bewijzen die tests dus
+alleen dat een onderschepte verbinding wordt geweigerd; het IMAP-protocolgedrag (lezen, zoeken,
+verplaatsen, kopie in Verzonden) wordt volledig getest op Linux/CI.
+
+De CI-workflows (`.github/workflows/ci.yml`, `release.yml`) staan in de repository; er is nog geen
+run van gezien of vastgelegd.
+
+## Onafhankelijke reviews (Fable-agents)
+
+1. Securityreview core/storage: 11 defecten, alle opgelost en bewezen met tests (`crates/*/tests/adversarial.rs`).
+2. Documentatie-agents: 15 + 13 inconsistenties code↔ontwerp gemeld; opgelost o.a. handtekening nu
+   onderdeel van het goedgekeurde concept (stond eerst ná goedkeuring), Local Only ook voor
+   cache-gebaseerde MCP-tools, geen geciteerde berichttekst via concepten bij Metadata Only,
+   `CODEX_HOME` blokkeert niet meer, beleidscontrole vóór uitvoering, afzender = account.
+3. Tweede securityreview (privacy): opgelost met tests in
+   `crates/mailpilot-app/tests/adversarial_service.rs` en `crates/mailpilot-mcp/tests/adversarial_mcp.rs`:
+   privacyprofiel ook voor de niet-interactieve CLI bij lezen; Local Only-accounts verborgen in de
+   MCP-tools voor acties, concepten, opvolging, statistieken en briefing; Metadata Only houdt
+   berichttekst ook in actievoorvertoningen achter; een draaiende MCP-server neemt wijzigingen in
+   `config.toml` direct over. Ook opgelost, maar **zonder aparte test**: één open verzendvoorstel per
+   concept (`prepare_send`), de BCC-weigering bij Gmail, en de bevestigingscode in de CLI zonder
+   modulo-afwijking (de bestaande test controleert alleen de vorm van de code).
+
+## Belangrijke bevinding op deze machine
+
+**Norton Web/Mail Shield onderschept TLS-verbindingen** (ook naar localhost) en vervangt het
+servercertificaat door een eigen certificaat. MailPilot weigert dit bij servers met `ca_file`
+(pinning). Bij gewone verbindingen (OS-truststore) vertrouwt Windows het Norton-rootcertificaat,
+waardoor Norton het IMAP/SMTP-verkeer (inclusief wachtwoord) kan inzien. De Gmail-API-verbinding
+gebruikt altijd de OS-truststore en heeft geen `ca_file`. Zie `docs/TROUBLESHOOTING.md`.
+
+## Openstaand (volgorde)
+
+1. Live verificatie met het echte Protagonist-account (vereist: servernaam uit klantenpaneel + wachtwoord, lokaal ingevoerd door de gebruiker).
+2. Live verificatie van Gmail met een eigen Google Cloud-project (`mailpilot accounts add-gmail`): OAuth-stroom, lezen, verzenden, intrekken.
+3. Live verificatie in Claude Code en Codex (`mailpilot install claude|codex`).
+4. TUI in een echte terminal bekijken (Windows Terminal + Linux); screenshots.
+5. Privacyprofiel doortrekken naar de CLI-opdrachten die lokale gegevens tonen (`drafts list|show`, `approvals list`, `followups`, `statistics`, `audit`) wanneer ze niet-interactief of binnen een agent draaien; zie "Bekende beperkingen".
+6. Automatiseringsregels, providerconcepten via een interface, bijlagen opslaan, BCC bij Gmail.
+
+## Bekende beperkingen
+
+- Een AI-agent onder hetzelfde OS-account met shelltoegang kan in principe de database wijzigen of een pseudo-terminal gebruiken. Aanbevolen: AgentShield-regels (`docs/SECURITY_ARCHITECTURE.md`).
+- **Privacyprofiel en CLI.** `inbox`, `sent`, `search` en `read` passen het privacyprofiel toe zodra de CLI niet-interactief of binnen een AI-agent draait. De opdrachten `drafts list|show`, `approvals list`, `followups`, `statistics` en `audit` lezen lokale gegevens en filteren **niet** op het profiel (`mailpilot-cli/src/cmd.rs`, `approvals.rs`).
+- `mail_accounts`, `mail_privacy_status` en `mail_audit` tonen ook van een Local Only-account de account-id (en bij `mail_accounts` het adres); het auditlog bevat concept- en actie-id's.
+- De bevestigingscode van het dashboard (`mailpilot-tui/src/app.rs`, `code()`) gebruikt nog geen rejection sampling; die van de CLI wel.
+- Gmail: BCC wordt geweigerd bij het voorstellen van een verzending; MailPilot controleert niet of het ingevoerde adres hoort bij het Google-account dat toestemming gaf.
+- IMAP-zoeken met niet-ASCII-tekst: lokaal filter op de 500 nieuwste berichten.
+- Internationale (SMTPUTF8) e-mailadressen worden voor verzending niet ondersteund.
+- Labels alleen bij Gmail; bij IMAP worden labelacties al bij het voorstellen geweigerd.
+- Bijlagen worden niet doorgestuurd en niet opgeslagen (alleen metadata en risicosignalen).
+- `[logging] level`, `[logging] redact_secrets`, `[application] theme` en `[sync] max_concurrent_requests` staan in de configuratie maar worden door de code niet gelezen.
+
+
+## Laatste ronde (na documentatiereview)
+
+Opgelost: privacyfiltering centraal voor elke niet-vertrouwde interface (`*_for(iface)` in
+`mailpilot-app/src/service.rs`, gebruikt door CLI én MCP) — ook `drafts`, `followups`,
+`statistics`, `audit` en `approvals list --json`; `prepare_mailbox` en `cancel` respecteren
+'Alleen lokaal'; `mail_accounts` en `mail_audit` tonen geen Local Only-accounts meer; TUI-code
+met rejection sampling; `add-gmail` kan bestaande Gmail-accounts opnieuw autoriseren en
+controleert dat het aangemelde Google-account overeenkomt; `[logging] level` wordt gebruikt en
+`redact_secrets = false` geweigerd; nieuw `mailpilot drafts push <id>` (providerconcept volgens
+`allow_provider_drafts`). Nog open: `max_concurrent_requests` is gereserveerd; Gmail-HTTPS
+gebruikt altijd de OS-truststore (geen pinning mogelijk → TLS-interceptie door antivirus blijft
+daar onopgemerkt).
