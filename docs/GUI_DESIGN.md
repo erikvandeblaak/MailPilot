@@ -1,0 +1,449 @@
+# Ontwerp: MailPilot Desktop (grafische app met Tauri)
+
+- Status: **aanvaard** (de eigenaar liet de keuzes aan de ontwikkelaar; zie § 12), versie 2 na
+  onafhankelijke review
+- Datum: 2026-11-29
+- Beslissing: [ADR 0008](adr/0008-tauri-gui-als-derde-vertrouwde-interface.md)
+
+Dit document beschrijft een grafische e-mailapp **naast** de bestaande terminalclient. De terminal,
+het dashboard (`mailpilot dashboard`), de CLI en de MCP-server voor Claude Code en Codex blijven
+precies zoals ze zijn.
+
+**Versie 2.** Een onafhankelijke review van versie 1 vond twintig punten, waarvan drie kritiek:
+
+1. WebView2 kan van buitenaf bestuurbaar worden gemaakt;
+2. versie 1 legde niet vast waar de code en de hash leven;
+3. HTML-weergave werkte niet met de voorgestelde CSP.
+
+Alle punten zijn verwerkt. De belangrijkste koerswijziging: **de app is eerst alleen een lees- en
+overzichtsapp; goedkeuren in de app gaat pas aan na een technisch bewijs (fase 0) en een nieuwe
+review.** Tot die tijd keurt u goed in het dashboard of met `mailpilot approvals review`. De app
+brengt u daar met één klik.
+
+---
+
+## 1. Doel
+
+Eén venster waarin u uw e-mail leest en doorzoekt zoals in een moderne mailclient, en waarin u
+**live ziet wat Claude doet**: wat het las, wat het voorstelt, en wat op uw goedkeuring wacht.
+Eenvoud staat voorop: geen instellingen nodig om te beginnen, alles in het Nederlands, het
+toetsenbord en de muis werken allebei.
+
+Scenario (eindbeeld, na fase 2b):
+
+1. In Claude Code vraagt u: "Beantwoord de mail van Jan over de offerte."
+2. Claude leest via MCP en maakt een **voorstel** (`mail_prepare_send`).
+3. In de app verschijnt binnen twee seconden *"1 voorstel wacht op goedkeuring"*, met een paars
+   **Claude**-label in de wachtrij. Is de app gesloten, dan geeft het systeem een algemene melding
+   zonder inhoud.
+4. U klikt op het voorstel. Het goedkeuringsvenster toont **de volledige mail als platte tekst**.
+5. U typt de code van 4 letters en klikt **Verzenden**. Of **Afwijzen**.
+
+Tot fase 2b: bij stap 4 opent de knop *"Goedkeuren in terminal"* het dashboard direct op dat voorstel.
+
+## 2. Wat het niet wordt
+
+- Geen chatvenster met Claude in de app. Claude Code blijft in de terminal; de app laat zien wat
+  Claude doet.
+- Geen webmail, geen server, geen daemon: alles lokaal, gedeelde database (ADR 0004).
+- Geen tweede kern: dezelfde `MailService`, hetzelfde beleid, privacyprofiel en auditlog.
+- Geen laden van externe inhoud, geen JavaScript uit e-mails, geen definitief verwijderen.
+- Geen bijlagen toevoegen in de eerste versie. Dat vraagt bestandstoegang (een `dialog`- of
+  `fs`-plugin) en een eigen review.
+
+## 3. Techniekkeuze
+
+| Onderdeel | Keuze | Waarom |
+|---|---|---|
+| Raamwerk | **Tauri 2.13** (laatste stabiele versie; 3.0 is alpha) | Rust-kern blijft Rust; kleine installatie; systeemwebview |
+| Webview | Windows 11: **WebView2** (zit in Windows, door Windows bijgewerkt). Linux Mint 22: **WebKitGTK 4.1** (standaardbronnen) | Geen eigen browser meeleveren |
+| Voorkant | **Gewone HTML, CSS en JavaScript-modules, zonder Node.js, npm of bundler**; `withGlobalTauri` | Geen npm-supply-chain, geen buildstap, alles leesbaar |
+| Bouwen | `cargo build`; de app komt in de bestaande installatieprogramma's (Tauri's bundler en tauri-cli zijn niet nodig) | Eén installatieprogramma, geen Node in CI |
+| HTML-sanering | **ammonia 4** in Rust, plus een eigen filter voor `style` | Whitelist-sanering vóór de webview |
+| Tauri-plugins | alleen **`notification`**. Eén-instantie is eigen code, gebonden aan de datamap (§ 5.6) | Geen `shell`, `fs`, `http`, `dialog`, `opener`, `single-instance` |
+| Geen isolatiepatroon | — | Beschermt tegen onbetrouwbare npm-pakketten (die er niet zijn) en hielp niet tegen een gecompromitteerd hoofdvenster; vensterrechten doen dat wel |
+
+Nieuwe crate: `crates/mailpilot-gui` (binary `mailpilot-gui`), vanaf fase 0.
+
+## 4. Architectuur
+
+```text
+            Claude Code / Codex                      Gebruiker
+                    │ MCP (stdio)                        │ muis/toetsenbord
+                    ▼                                    ▼
+          ┌──────────────────┐               ┌─────────────────────────────────┐
+          │ mailpilot mcp    │               │ mailpilot-gui (Tauri)           │
+          │ Interface::Mcp   │               │  venster "main"    venster      │
+          │ (alleen voorstel)│               │  ┌────────────┐   "approval"    │
+          └────────┬─────────┘               │  │ app-pagina │   (fase 2b)     │
+                   │                         │  │ ┌────────┐ │                 │
+                   │                         │  │ │mailview│ │ ← e-mail-HTML in│
+                   │                         │  │ │ iframe │ │   eigen schema, │
+                   │                         │  │ └────────┘ │   zonder script │
+                   │                         │  └─────┬──────┘                 │
+                   │                         │   IPC (allowlist per venster)   │
+                   │                         │  Rust: commands → MailService   │
+                   │                         │  Interface::Gui / GuiUntrusted  │
+                   │                         └────────┬────────────────────────┘
+                   ▼                                  ▼
+            ┌──────────────────────────────────────────────────────┐
+            │ SQLite (WAL): acties, goedkeuringen, auditlog, cache │  ← ADR 0004
+            └──────────────────────────────────────────────────────┘
+```
+
+- **Eigen proces**, net als het dashboard; geen IPC met de MCP-server.
+- **Dunne Rust-laag:** elk commando roept één `MailService`-functie aan, met de interface die bij
+  het starten in Rust is vastgesteld. De voorkant bepaalt nooit de interface of de rechten.
+- **Live bijwerken:**
+  - één eigen, langlevende verbinding leest elke 1,5 s `PRAGMA data_version`;
+  - bij een wijziging stuurt Rust na 300 ms debounce een event `db-changed` zonder inhoud;
+  - de voorkant haalt dan alleen de zichtbare lijsten opnieuw op;
+  - verversen schrijft niets naar de database, zodat er geen lus ontstaat.
+- **Synchroniseren** met de knop *Synchroniseren* (S) en bij het openen van een map. Een
+  automatisch interval komt met een configuratiesleutel in fase 3.
+
+## 5. Beveiligingsontwerp
+
+### 5.1 Dreigingen
+
+| # | Dreiging | Voorbeeld |
+|---|---|---|
+| T1 | Kwaadaardige e-mail-HTML voert code uit in de webview | `<img onerror>`, SVG, `javascript:`, CSS-trucs |
+| T2 | Code in de webview keurt zelf goed | XSS in het hoofdvenster roept `approve` aan |
+| T3 | De AI-agent start de app en keurt goed | via Bash, `start`, `explorer.exe`, `xdg-open`, `gtk-launch` |
+| T4 | Externe inhoud lekt dat u de mail las | trackingpixels, externe CSS |
+| T5 | Wat u goedkeurt is niet wat wordt verstuurd | voorstel gewijzigd na tonen |
+| T6 | Misleidende weergave | onzichtbare tekens, verborgen ontvangers |
+| T7 | Navigatie naar externe sites binnen de app | link of frame-navigatie |
+| T8 | Lekken in de webview-engine | WebView2/WebKitGTK |
+| T9 | Webview van buitenaf bestuurbaar | `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port`, WebView2-beleid in HKCU, WebDriver/inspector-variabelen |
+| T10 | Gegevens lekken via randkanalen | meldingen, webviewcache, tweede instantie met andere datamap |
+
+### 5.2 Twee interfaces, vastgesteld bij het starten
+
+- In `mailpilot-core::policy` komen twee nieuwe varianten: `Interface::Gui` en
+  `Interface::GuiUntrusted`.
+- Rust kiest er bij het starten één, **voordat er een webview bestaat**. De keuze verandert daarna
+  nooit en komt nooit uit de voorkant.
+- `Interface` krijgt twee aparte vragen:
+  - `trusted_view()`: ziet alles, het privacyprofiel geldt niet. Geldt voor `Tui`,
+    `CliInteractive` en `Gui`.
+  - `may_approve()`: mag goedkeuren. Geldt voor `Tui` en `CliInteractive`, en voor `Gui` pas vanaf
+    fase 2b, na de spike en de review.
+- De bestaande privacychecks (`!iface.may_approve()`) gaan over op `!iface.trusted_view()`. De
+  opslaglaag blijft `may_approve()` controleren.
+
+**`Gui` alleen als alles schoon is (T3, T9).** In alle andere gevallen wordt het `GuiUntrusted`:
+alleen-lezen, het privacyprofiel geldt, met een rode balk *"Beperkte modus: …"* die de reden noemt.
+
+| Controle | Gevolg bij treffer |
+|---|---|
+| Agent-variabelen, dezelfde lijst als `require_human` (`CLAUDECODE`, `AI_AGENT`, `CLAUDE_CODE_*`, `CODEX_*` behalve `CODEX_HOME`); de lijst wordt een gedeelde functie in `mailpilot-app` | beperkt |
+| Webview-besturing: `WEBVIEW2_*` (o.a. `ADDITIONAL_BROWSER_ARGUMENTS`, `BROWSER_EXECUTABLE_FOLDER`, `USER_DATA_FOLDER`), `TAURI_WEBVIEW_AUTOMATION`, `WEBKIT_INSPECTOR_SERVER`, `WEBKIT_INSPECTOR_HTTP_SERVER`, `GTK_DEBUG`, `GTK_MODULES`, `LD_PRELOAD` | beperkt |
+| WebView2-beleidssleutels onder `HKCU\Software\Policies\Microsoft\Edge\WebView2` (en HKLM) | beperkt. Dit is alleen **detecteerbaar**, niet te voorkomen: een proces van dezelfde gebruiker kan de sleutel ook ná de controle zetten |
+| Ouderproces-heuristiek: een voorouderproces heet `claude`, `codex` of `node` met een agentpad | beperkt. **Heuristiek, geen grens** |
+
+### 5.3 E-mailinhoud: nooit in de app-pagina (T1, T2, T4, T7)
+
+- **Standaard platte tekst** (`html_to_text` + `sanitize`), via `textContent`.
+- **"Toon opmaak"** per bericht (niet onthouden):
+  1. **Sanering in Rust met ammonia:** alleen opmaaktags. Weg zijn scripts, event-attributen,
+     formulieren, frames, `object`/`embed`, `base`, `meta`, `link`, SVG, MathML, `srcset`,
+     `background=`, `poster`, `ping`. Een eigen `attribute_filter` laat in `style` alleen een
+     allowlist van opmaakeigenschappen door (kleur, lettertype, marges, tabellen), zonder `url(`,
+     `image-set`, `@import`, `expression` of `behavior`.
+  2. **Links:** ammonia verwijdert elk `href`. De linktekst blijft staan met een nummer [1], [2].
+     Rust geeft daarnaast een **lijst van links** terug (tekst → echt adres, met het domein apart).
+     De app toont die lijst onder het bericht met `textContent`. Een klik in de mail doet dus
+     echt niets.
+  3. **Afbeeldingen:** externe afbeeldingen worden nooit geladen. Ze worden een grijs vlak
+     *"Externe afbeelding geblokkeerd"*. Ingesloten afbeeldingen (`cid:`) zet Rust om naar
+     `data:`, na controle van het type (png/jpeg/gif/webp) en de grootte (maximaal 2 MB per stuk).
+  4. **Eigen schema `mailview`:** Rust serveert het volledige document zelf via
+     `register_uri_scheme_protocol` met de **response-header**
+     `Content-Security-Policy: sandbox; default-src 'none'; img-src data:; style-src 'unsafe-inline'; frame-ancestors 'self'`.
+     De app laadt het in `<iframe sandbox src="mailview://…">`. Een `srcdoc`-frame erft de strenge
+     app-CSP en zou alle opmaak blokkeren; een eigen schema met een eigen header heeft dat
+     probleem niet.
+  5. **Harde invariant:** het frame krijgt **nooit** `allow-scripts` en **nooit**
+     `allow-same-origin`.
+     - Op Linux kan Tauri IPC uit een iframe niet onderscheiden van het venster zelf.
+     - Op Windows worden initialisatiescripts ook in subframes geladen.
+     - Zonder script is IPC uit het frame onmogelijk. Dat is precies het advies van Tauri's eigen
+       beveiligingsmelding (GHSA-57fm-592m-34r7).
+     - Een test controleert de invariant op beide platforms.
+  6. **Navigatie** uit het frame wordt geblokkeerd door `frame-src` (alleen `mailview:`) en door
+     de CSP van het frame. Een eind-tot-eindtest controleert dat een klik geen netwerkverzoek
+     geeft.
+
+### 5.4 Strikte app-CSP en navigatieslot (T1, T4, T7)
+
+- CSP in `tauri.conf.json`:
+  `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:;
+  connect-src ipc: http://ipc.localhost; frame-src mailview://localhost http://mailview.localhost;
+  object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`.
+  Een test faalt als `dangerousDisableAssetCspModification` aan staat.
+- **Navigatie:**
+  - `on_navigation` staat alleen de app-oorsprongen toe, per systeem exact benoemd
+    (`tauri://localhost`; op Windows `http://tauri.localhost`);
+  - `on_new_window` geeft `NewWindowResponse::Deny`;
+  - `on_download` geeft `false`.
+- **Release-build:**
+  - geen `devtools`-feature; CI controleert dat;
+  - `incognito(true)` en een eigen `data_directory` onder de MailPilot-datamap, zodat er niets
+    blijft staan, ook niet na een crash.
+
+### 5.5 Commando's per venster (T2)
+
+- `build.rs` registreert de commando's met `AppManifest::commands`. Zonder dat staat Tauri elk
+  commando in elk venster toe.
+- Capabilities per venster:
+  - `main`: de app-commando's van § 7, plus `core:event:allow-listen`, en **niets anders uit
+    `core:`**. Vooral geen `core:window:*` of `core:webview:*`: anders kon een gecompromitteerd
+    hoofdvenster zelf een venster met het label `approval` maken.
+  - `approval` (fase 2b): alleen `approval_open`, `approve` en `reject`, zonder core-rechten.
+    Alleen Rust maakt dit venster, en het bevat geen iframes.
+- **Een test vergelijkt drie lijsten:** de `invoke_handler`-lijst, de `AppManifest`-lijst en de
+  capability-bestanden. Ze moeten dezelfde set zijn. `approve`/`reject` mogen alleen in `approval`
+  staan, en er mag geen `core:window:*` of `core:webview:*` voorkomen.
+
+### 5.6 Eén instantie per datamap (T3, T10)
+
+- Eigen vergrendeling: een lockbestand in de datamap met een exclusieve file-lock. Een tweede
+  start met dezelfde datamap brengt het bestaande venster naar voren en doet verder niets. Argumenten
+  van de tweede start worden genegeerd: geen actie-id's, geen deep links.
+- Een **beperkte** instantie neemt de vergrendeling niet. Een app die door een agent is gestart,
+  houdt de mens dus niet buiten de echte app.
+- Een test-instantie met `MAILPILOT_HOME` heeft een eigen datamap en dus een eigen vergrendeling, en
+  raakt het echte profiel nooit.
+
+### 5.7 Goedkeuren in de app (fase 2b, pas na spike en review)
+
+- **De goedkeuringssessie leeft in Rust**, nooit in de webview:
+  `{action_id, content_hash, code, issued_at, attempts}`.
+  1. `approval_open(action_id)` leest de actie opnieuw en legt de hash vast. Het commando maakt de
+     code (de gedeelde generator `mailpilot_core::approval::confirmation_code`, al aanwezig) en
+     geeft weer:
+     - de actie als platte tekst (`sanitize::visible`, niets weggelaten);
+     - de code;
+     - de herkomst uit `requested_by`.
+     De code gaat **alleen** als antwoord naar het `approval`-venster, nooit via een event.
+  2. `approve(code)` neemt **alleen de code** aan. Rust:
+     - controleert dat het aanroepende venster het label `approval` heeft en de goedkeuringspagina
+       toont;
+     - eist dat er minstens 1 s verstreken is sinds `issued_at`;
+     - vergelijkt de code met `code_matches`;
+     - roept `approve_and_execute` aan met **de hash uit de sessie** (de hash-binding,
+       eenmalig gebruik en CAS werken zoals in ADR 0004).
+  3. Bij een fout of na **3 pogingen** vervalt de sessie, met een nieuwe code. Wijzigt of verloopt
+     de actie (gezien via `db-changed`), dan sluit het venster met uitleg.
+- Het goedkeuringsvenster:
+  - gaat **nooit vanzelf open**, alleen na een klik van u;
+  - heeft `content_protected(true)`, wat schermafbeeldingen blokkeert (op Windows; op Linux niet
+    verzekerd);
+  - blokkeert het contextmenu, F5/Ctrl+R en Ctrl+P;
+  - reageert niet op sneltoetsen van één letter.
+- **Herkomst:** een voorstel van Claude krijgt een paars **Claude**-label en de vermelding
+  *"voorgesteld door Claude (MCP)"*. Uw eigen voorstel krijgt *"door u"*. Die herkomst komt uit de
+  database, nooit uit de voorkant.
+- **Bijlagen** tonen naam en grootte, en de tekst *"inhoud niet gecontroleerd"* zolang
+  `attachment_sha256` in v1 leeg is.
+
+### 5.8 Meldingen en randkanalen (T10)
+
+- **Meldingen** bevatten alleen algemene tekst, bijvoorbeeld *"MailPilot: 1 voorstel wacht op
+  goedkeuring"*: geen adressen, geen onderwerp. In beperkte modus en voor `local_only`-accounts
+  komen er geen meldingen.
+- Of een klik op een melding de app opent, hangt af van het systeem. Het ontwerp gaat daar niet van
+  uit.
+- **Slepen en neerzetten:** de standaardafhandeling van Tauri blijft aan, zodat een losgelaten
+  bestand het venster niet laat navigeren. De app luistert niet naar die events, dus er worden geen
+  bestandspaden gebruikt.
+- **Logging:** naar het bestaande logbestand, nooit e-mailinhoud.
+
+### 5.9 Restrisico's, eerlijk benoemd
+
+- **Breder automatiseringsoppervlak dan het dashboard.**
+  - Het dashboard eist een echte terminal; de app kan dat niet eisen.
+  - Een agent kan met één opdracht de app starten in een schone omgeving (via `explorer.exe`,
+    `xdg-open`, `gtk-launch`).
+  - Zo'n agent kan daarna:
+    - via UI Automation (Windows) of AT-SPI (Linux) de code lezen; webviews geven tekst door aan
+      schermlezers;
+    - met `SendInput` of `xdotool` typen en klikken.
+  - Dit is **geen grens** tegen een proces van dezelfde gebruiker, net zo min als bij het dashboard.
+  - Wat de app doet om het moeilijker te maken:
+    - de omgevingscontroles van § 5.2;
+    - het venster opent nooit vanzelf;
+    - schermafbeeldingen geblokkeerd op Windows;
+    - per sessie maximaal 3 pogingen.
+  - Wat niet kan:
+    - de code verbergen voor toegankelijkheid zonder schermlezers te breken;
+    - fysieke invoer afdwingen;
+    - het beleid in HKCU voorkomen.
+  - Echte versterking, als optie in fase 4: **Windows Hello / polkit** (vingerafdruk of pincode)
+    vóór verzenden. Die gebruikerscontrole van het besturingssysteem is niet na te bootsen met
+    toetsaanslagen.
+- **T8:** lekken in de webview zelf. Beperkt door platte tekst als standaard en door een
+  sandbox-frame zonder script, in een eigen schema.
+
+## 6. Schermen
+
+### 6.1 Hoofdvenster
+
+```text
+┌─ MailPilot ─────────────────────────────────────────────────── DRAFT MODE ● Geselecteerde inhoud ─┐
+│ ┌ Accounts ──────────┐ ┌ Inbox · protagonist ─────────── 🔍 Zoeken (/) ┐ ┌ Bericht ────────────┐ │
+│ │ ▾ protagonist      │ │ ● Jan de Vries        Offerte dakwerk   10:42 │ │ Van: Jan de Vries   │ │
+│ │   Inbox        12  │ │   Belastingdienst ⚠   Uw aanslag 2026  09:15 │ │  <jan@example.nl>   │ │
+│ │   Verzonden        │ │   Nieuwsbrief X       Weekupdate        gist. │ │ Onderwerp: Offerte  │ │
+│ │   Concepten     2  │ │   …                                           │ │ ─────────────────── │ │
+│ │   Archief          │ │                                               │ │ Beste Erik, … [1]   │ │
+│ │ ▸ gmail            │ │                                               │ │ [Toon opmaak]       │ │
+│ │                    │ │                                               │ │ Links: [1] offerte. │ │
+│ │ ⏳ Goedkeuren    1  │ │                                               │ │   dakwerk.nl/…      │ │
+│ │ 📝 Concepten     2  │ │                                               │ │ 📎 offerte.pdf 82kB │ │
+│ └────────────────────┘ └───────────────────────────────────────────────┘ └─────────────────────┘ │
+│ ┌ Claude-activiteit ─────────────────────────────────────────────────────────────────── [▾] ─┐ │
+│ │ 10:44  Claude las „Offerte dakwerk"                                                         │ │
+│ │ 10:45  Claude stelde een antwoord voor aan jan@example.nl   [Claude]  → [Bekijken]          │ │
+│ └─────────────────────────────────────────────────────────────────────────────────────────────┘ │
+│ / zoeken · S synchroniseren · ? help                                                             │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+- **Bovenbalk:** modus en privacyprofiel, altijd zichtbaar. In beperkte modus een rode balk met de
+  reden.
+- **Berichtenlijst:** gevirtualiseerd, ongelezen vet, ⚠ bij een phishing- of injectiesignaal.
+- **Leesvenster:**
+  - een gele balk met `security_signals` en hun Nederlandse uitleg;
+  - platte tekst, of "Toon opmaak";
+  - de lijst met links (echt adres, domein vet);
+  - bijlagen alleen getoond, nooit geopend.
+- **Claude-activiteit:** leest `mcp.tool_call`-auditregels en voorstellen, en zegt in gewone taal
+  wat Claude deed. Alle tekst gaat door `sanitize` en `textContent`. Het paneel is in te klappen.
+- **Sneltoetsen:** dezelfde als in het dashboard, maar niet actief in tekstvelden.
+  - In fase 1 bestaan alleen `/`, S, ?, Tab, Enter en Esc.
+  - "Doe-acties" (R, F, A, D, N) komen in fase 2a, en maken altijd alleen een voorstel.
+
+### 6.2 Goedkeuringsvenster (fase 2b)
+
+```text
+┌─ Goedkeuren: e-mail verzenden ──────────────────────────────────────┐
+│ [Claude] Voorgesteld door Claude (MCP) · 10:45 · verloopt over 28 m │
+│ Account:   protagonist  (erik@…)                                    │
+│ Aan:       jan@example.nl                                           │
+│ CC:        —                                                        │
+│ Onderwerp: Re: Offerte dakwerk                                      │
+│ ─────────────────────────────────────────────────────────────────── │
+│ Beste Jan,                                                          │
+│ … (volledige tekst, scrollbaar, platte tekst) …                     │
+│ Met vriendelijke groet, Erik                                        │
+│ ─────────────────────────────────────────────────────────────────── │
+│ Bijlagen: geen                         Inhoud-hash: 3f9a1c07…       │
+│                                                                     │
+│ Typ de code  K T M R  om te verzenden:  [____]      (poging 1 van 3) │
+│                                                                     │
+│        [ Afwijzen ]                         [ Verzenden ]           │
+└─────────────────────────────────────────────────────────────────────┘
+```
+
+### 6.3 Schrijfvenster (fase 2a)
+
+- Velden: Aan, CC, Onderwerp en een platte-teksteditor. De handtekening staat in de tekst.
+- **Opslaan als concept.** **Verzenden…** maakt een voorstel met de herkomst *"door u"*. Daarna
+  keurt u het goed: tot fase 2b in de terminal, daarna in het goedkeuringsvenster.
+
+### 6.4 Vormgeving
+
+- **Thema:** licht en donker volgen het systeem. Systeemlettertype (Segoe UI Variable, of het
+  Cinnamon-standaardlettertype), geen externe lettertypen.
+- **Bediening:**
+  - alles werkt met het toetsenbord, met een zichtbare focus;
+  - ARIA-rollen;
+  - contrast volgens WCAG AA;
+  - tekstgrootte met Ctrl +/-, geregeld in CSS (de zoomfunctie van de webview vraagt een
+    core-recht dat `main` niet krijgt).
+- **Taal:** alle teksten in het Nederlands, uit `i18n/nl.json`.
+
+## 7. Commando's (IPC)
+
+| Commando | Venster | `MailService` | Fase |
+|---|---|---|---|
+| `app_status` | main | `security_mode`, `config` | 1. Modus, profiel, beperkt + reden (alleen weergave) |
+| `accounts`, `folders` | main | idem | 1 |
+| `list_messages`, `search` | main | `list`, `fetch` | 1. Paginering |
+| `read_message` | main | `read`, `thread` | 1. Platte tekst, signalen, links |
+| `claude_activity` | main | `audit_for` (`mcp.*`, voorstellen) | 1 |
+| `pending` | main | `pending_views` | 1 |
+| `open_in_terminal(action_id)` | main | — | 1. Start `mailpilot approvals review` in een nieuw terminalvenster. Alleen een geldig UUID, geen vrije tekst |
+| `sync` | main | `sync` | 1 |
+| `drafts`, `get_draft`, `create_draft`, `update_draft` | main | idem | 2a |
+| `prepare_send`, `prepare_mailbox`, `cancel` | main | idem | 2a. Alleen voorstel |
+| `mailview://<id>` (schema, geen commando) | frame | `read` + ammonia | 3 |
+| `open_approval(action_id)` | main | — | 2b. Rust opent of focust het venster |
+| `approval_open(action_id)` | approval | `action_view_for` | 2b. Sessie, code |
+| `approve(code)` | approval | `approve_and_execute` | 2b |
+| `reject()` | approval | `reject` | 2b |
+
+- Argumenttypen worden in Rust gecontroleerd. Fouten zijn `MailPilotError` met Nederlandse tekst.
+- Geen `unwrap`/`expect`, geen `unsafe`.
+
+## 8. Installatie
+
+- **Windows:**
+  - in het bestaande NSIS-installatieprogramma komt een onderdeel *"Grafische app"* (standaard
+    aan), met de Startmenu-snelkoppeling **MailPilot**;
+  - WebView2 zit in Windows 11. Ontbreekt het toch, dan meldt het installatieprogramma dat met een
+    link, en downloadt het niets zelf.
+- **Linux Mint:**
+  - een apart pakket `mailpilot-gui_<versie>_amd64.deb`, met `Depends: mailpilot (= <versie>)` en
+    `libwebkit2gtk-4.1-0`;
+  - `.desktop` met `Terminal=false`;
+  - het terminalpakket blijft vrij van WebKit.
+- **CI:** de Linux-job installeert `libwebkit2gtk-4.1-dev`. Niet ondertekend, net als nu.
+
+## 9. Testplan
+
+| Laag | Wat |
+|---|---|
+| Kern | `trusted_view` en `may_approve` per interface; privacyfilters voor `GuiUntrusted`; codegenerator (al aanwezig: vorm, gelijkmatige verdeling, vergelijken) |
+| Omgeving | elke variabele en elke beleidssleutel uit § 5.2 → beperkt; schone omgeving → `Gui` |
+| Sanering | aanvalslijst (OWASP XSS, mXSS, `javascript:`, `data:text/html`, CSS-`url()`, `@import`, SVG, `<base>`, `<meta refresh>`, `srcset`, `background=`, trackingpixel) → geen script, geen externe URL, geen `href`; normale opmaak blijft staan (false-positive-check) |
+| Commando's | zonder venster: `approve` uit `main` geweigerd; verkeerde code; 3 pogingen; < 1 s; verlopen; hash gewijzigd; dubbel goedkeuren |
+| Configuratie | `invoke_handler` = `AppManifest` = capabilities; `approve` alleen in `approval`; geen `core:window:*` of `core:webview:*`; CSP aanwezig; geen `dangerousDisableAssetCspModification`; geen `devtools` |
+| Eind-tot-eind | `tauri-driver` (Linux in CI met `xvfb`, Windows lokaal). **Alleen in een aparte testbuild**; de releasebuild weigert automatisering (§ 5.2). Controleert: voorstel verschijnt; frame heeft geen IPC en voert geen script uit; klik in de mail geeft geen netwerkverzoek |
+| Handmatig | door de eigenaar: echte vensters op Windows 11 en Mint, schermlezer, donker thema. Geen verzonnen schermafbeeldingen |
+
+## 10. Fasering
+
+| Fase | Inhoud | Klaar als |
+|---|---|---|
+| **0 — spike** | Kale app op Windows en Mint. Bewijzen: (a) capabilities per venster en de drielijstentest; (b) sandbox-frame via `mailview` zonder IPC en zonder script; (c) CSP met nonces werkt met `withGlobalTauri` zonder bundler; (d) de omgevingscontroles; (e) `incognito` en `data_directory`; (f) navigatieslot | Elk punt aangetoond met een test of een gedocumenteerde meting, op beide systemen |
+| **1 — lees-app** | `Interface::Gui`/`GuiUntrusted` met `trusted_view`; accounts, mappen, lijst, lezen (platte tekst, signalen, links); Claude-activiteit; wachtrij met "Goedkeuren in terminal"; live bijwerken; één instantie per datamap | U kunt mail lezen en ziet wat Claude doet; alle tests groen op Windows en Linux |
+| **2a — schrijven** | Concepten, schrijfvenster, voorstellen (antwoorden, doorsturen, archiveren, prullenbak); goedkeuren nog in de terminal | Eind-tot-eind: voorstel uit de app → goedkeuren in de terminal → verzonden naar de nagebootste server |
+| **2b — goedkeuren in de app** | Pas na een **onafhankelijke beveiligingsreview** van fase 0–2a: venster `approval`, sessie in Rust, `may_approve` voor `Gui`, CLAUDE.md bijgewerkt | Review zonder open kritieke of belangrijke bevindingen |
+| **3 — afronding** | "Toon opmaak" (ammonia + `mailview`), sync-interval (configsleutel), installatieprogramma's, documentatie, THREAT_MODEL | Pakketten gebouwd en getest |
+| **4 — optioneel** | Windows Hello / polkit vóór verzenden | — |
+
+## 11. Wat verandert in bestaande documenten en regels
+
+- **CLAUDE.md, pas in fase 2b:** de regel *"Goedkeuren alleen via `Interface::Tui` of
+  `Interface::CliInteractive`"* wordt uitgebreid met `Interface::Gui` onder de voorwaarden van
+  § 5.2 en § 5.7. Tot die tijd geldt de regel ongewijzigd, ook voor de app.
+- **SECURITY_ARCHITECTURE, THREAT_MODEL, ARCHITECTURE:** de app, T8–T10 en de restrisico's van
+  § 5.9.
+- **README:** "terminalclient met grafische app".
+
+## 12. Beslissingen
+
+De eigenaar vroeg om de beste keuze voor hem te maken, met als doel *"heel goed en makkelijk in
+gebruik"*. Genomen op 2026-11-29:
+
+| # | Beslissing |
+|---|---|
+| D1 | De app wordt de derde vertrouwde interface, **gefaseerd**: eerst alleen lezen en overzicht, goedkeuren in de app pas in fase 2b na spike en review. Formulering: *vergelijkbaar met het dashboard, met een breder automatiseringsoppervlak; geen grens tegen processen van dezelfde gebruiker* |
+| D2 | Standaard platte tekst; "Toon opmaak" per bericht via het `mailview`-schema (fase 3) |
+| D3 | Eén Windows-installatieprogramma met de app als onderdeel; voor Linux een apart `.deb` |
+| D4 | Links: tonen (echt adres, domein vet) en kopiëren; "Openen in browser" pas in fase 3, met een bevestiging die het echte domein toont |
+| D5 | Voorkant zonder Node/npm |

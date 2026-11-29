@@ -151,22 +151,6 @@ pub struct App {
     pub last_sync: Option<String>,
 }
 
-/// Random 4-letter confirmation code from the OS RNG (via UUID v4), with rejection
-/// sampling so every letter is equally likely. If the RNG fails, `new_v4` panics and the
-/// dashboard closes (terminal restored) — an approval is never offered with a weak code.
-fn code() -> String {
-    const ALPHA: &[u8] = b"ABCDEFGHJKLMNPRSTUVWXYZ"; // 23 letters; 230 = 10 * 23
-    let mut out = String::new();
-    while out.len() < 4 {
-        for b in uuid::Uuid::new_v4().as_bytes() {
-            if out.len() < 4 && usize::from(*b) < 230 {
-                out.push(ALPHA[usize::from(*b) % ALPHA.len()] as char);
-            }
-        }
-    }
-    out
-}
-
 impl App {
     pub fn new(svc: Arc<MailService>, rt: tokio::runtime::Handle, trusted: bool) -> Self {
         let (tx, rx) = channel();
@@ -208,6 +192,19 @@ impl App {
         };
         a.reload_local();
         a
+    }
+
+    /// New confirmation code from the shared generator in `mailpilot-core`. If the OS random
+    /// generator fails, the user is told and no confirmation dialog is opened.
+    fn new_code(&mut self) -> Option<String> {
+        let code = mailpilot_core::approval::confirmation_code();
+        if code.is_none() {
+            self.notify(
+                "Geen veilige willekeurige code beschikbaar; goedkeuren is nu niet mogelijk.",
+                Level::Error,
+            );
+        }
+        code
     }
 
     pub fn notify(&mut self, msg: impl Into<String>, level: Level) {
@@ -783,11 +780,13 @@ impl App {
                             SecurityMode::Approval => SecurityMode::Automation,
                             SecurityMode::Automation => SecurityMode::Observer,
                         };
-                        self.modal = Some(Modal::ModeChange {
-                            mode: next,
-                            code: code(),
-                            input: TextField::new("", false),
-                        });
+                        if let Some(code) = self.new_code() {
+                            self.modal = Some(Modal::ModeChange {
+                                mode: next,
+                                code,
+                                input: TextField::new("", false),
+                            });
+                        }
                     } else {
                         self.notify(
                             "Wijzigen van de modus kan hier niet (geen vertrouwde terminal).",
@@ -803,11 +802,13 @@ impl App {
                             PrivacyProfile::ExtendedContext => PrivacyProfile::LocalOnly,
                             PrivacyProfile::LocalOnly => PrivacyProfile::MetadataOnly,
                         };
-                        self.modal = Some(Modal::PrivacyChange {
-                            profile: next,
-                            code: code(),
-                            input: TextField::new("", false),
-                        });
+                        if let Some(code) = self.new_code() {
+                            self.modal = Some(Modal::PrivacyChange {
+                                profile: next,
+                                code,
+                                input: TextField::new("", false),
+                            });
+                        }
                     } else {
                         self.notify(
                             "Wijzigen van het privacyprofiel kan hier niet (geen vertrouwde terminal).",
@@ -879,12 +880,14 @@ impl App {
         // Re-read: the version on screen is the version that will be approved.
         match self.svc.action(&a.id) {
             Ok(fresh) if fresh.content_hash == a.content_hash => {
-                self.modal = Some(Modal::Confirm {
-                    action_id: a.id,
-                    hash: a.content_hash,
-                    code: code(),
-                    input: TextField::new("", false),
-                });
+                if let Some(code) = self.new_code() {
+                    self.modal = Some(Modal::Confirm {
+                        action_id: a.id,
+                        hash: a.content_hash,
+                        code,
+                        input: TextField::new("", false),
+                    });
+                }
             }
             Ok(_) => {
                 self.notify(

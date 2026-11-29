@@ -124,20 +124,10 @@ pub fn password(label: &str) -> Result<SecretString> {
     Ok(SecretString::from(buf))
 }
 
-/// Random confirmation code (4 letters without ambiguous characters). `None` if the OS
-/// random generator is unavailable — approvals are then refused rather than weakened.
+/// Random confirmation code (see [`mailpilot_core::approval::confirmation_code`]). `None`
+/// if the OS random generator is unavailable — approvals are then refused rather than weakened.
 pub fn confirmation_code() -> Option<String> {
-    const ALPHA: &[u8] = b"ABCDEFGHJKLMNPRSTUVWXYZ"; // 23 letters
-    let mut out = String::new();
-    while out.len() < 4 {
-        let mut b = [0u8; 1];
-        getrandom::fill(&mut b).ok()?;
-        // Rejection sampling (230 = 10 * 23): no modulo bias.
-        if usize::from(b[0]) < 230 {
-            out.push(ALPHA[usize::from(b[0]) % ALPHA.len()] as char);
-        }
-    }
-    Some(out)
+    mailpilot_core::approval::confirmation_code()
 }
 
 /// ANSI styling that respects `--no-color` and `NO_COLOR`.

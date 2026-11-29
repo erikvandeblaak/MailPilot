@@ -11,6 +11,7 @@ rust-version.workspace = true
 [dependencies]
 async-trait = "0.1.92"
 base64 = "0.23.1"
+getrandom = "0.4.3"
 hex = "0.4.3"
 jiff = { version = "1.0.3", features = ["serde"] }
 regex = "1.13.2"

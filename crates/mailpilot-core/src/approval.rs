@@ -25,6 +25,50 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
+/// Letters used in confirmation codes: no I, O or Q (easily confused with 1, 0 and O).
+pub const CODE_ALPHABET: &[u8] = b"ABCDEFGHJKLMNPRSTUVWXYZ"; // 23 letters
+/// Length of a confirmation code.
+pub const CODE_LEN: usize = 4;
+
+/// Random confirmation code that a human must type to approve an action or change a
+/// security setting. Shared by every trusted interface (interactive CLI, dashboard, desktop
+/// app) so they all offer exactly the same strength.
+///
+/// Letters come straight from the operating system's random generator with rejection
+/// sampling (bytes >= 230 = 10 * 23 are discarded), so every letter is equally likely.
+/// Returns `None` if the OS random generator fails: the caller must then refuse the
+/// approval instead of offering a weaker code.
+pub fn confirmation_code() -> Option<String> {
+    let mut out = String::with_capacity(CODE_LEN);
+    let mut buf = [0u8; 16];
+    // Each byte is accepted with probability 230/256; 64 rounds of 16 bytes failing to
+    // yield 4 letters is practically impossible, but the bound keeps this loop finite.
+    for _ in 0..64 {
+        getrandom::fill(&mut buf).ok()?;
+        for b in buf {
+            if out.len() == CODE_LEN {
+                return Some(out);
+            }
+            if usize::from(b) < 230 {
+                out.push(char::from(
+                    CODE_ALPHABET[usize::from(b) % CODE_ALPHABET.len()],
+                ));
+            }
+        }
+        if out.len() == CODE_LEN {
+            return Some(out);
+        }
+    }
+    None
+}
+
+/// Compares what the user typed with the shown code: case-insensitive, surrounding
+/// whitespace ignored. An empty input never matches.
+pub fn code_matches(shown: &str, typed: &str) -> bool {
+    let typed = typed.trim();
+    !typed.is_empty() && typed.eq_ignore_ascii_case(shown)
+}
+
 /// Maximum number of messages one action may touch.
 pub const MAX_ACTION_MESSAGES: usize = 500;
 
@@ -627,6 +671,51 @@ Open MailPilot (mailpilot approvals of het dashboard) om deze actie te beoordele
 mod tests {
     use super::*;
     use crate::model::{DraftOrigin, MailAddress};
+
+    #[test]
+    fn confirmation_code_has_expected_shape() {
+        for _ in 0..200 {
+            let c = confirmation_code().unwrap_or_else(|| panic!("rng"));
+            assert_eq!(c.len(), CODE_LEN);
+            assert!(c.bytes().all(|b| CODE_ALPHABET.contains(&b)), "{c}");
+        }
+    }
+
+    #[test]
+    fn confirmation_code_uses_every_letter_roughly_evenly() {
+        let mut counts = [0usize; 23];
+        for _ in 0..5000 {
+            for b in confirmation_code().unwrap_or_else(|| panic!("rng")).bytes() {
+                let i = CODE_ALPHABET
+                    .iter()
+                    .position(|x| *x == b)
+                    .unwrap_or_else(|| panic!("letter"));
+                counts[i] += 1;
+            }
+        }
+        // 20000 letters / 23 ≈ 870 each; a biased generator (e.g. modulo bias) would push
+        // some letters far outside this band.
+        for (i, c) in counts.iter().enumerate() {
+            assert!(
+                (650..=1100).contains(c),
+                "letter {} appeared {c} times",
+                CODE_ALPHABET[i] as char
+            );
+        }
+    }
+
+    #[test]
+    fn code_matching_is_strict_but_forgiving_about_case_and_spaces() {
+        assert!(code_matches("KTMR", "ktmr"));
+        assert!(code_matches(
+            "KTMR", " KTMR 
+"
+        ));
+        assert!(!code_matches("KTMR", "KTM"));
+        assert!(!code_matches("KTMR", "KTMRS"));
+        assert!(!code_matches("KTMR", ""));
+        assert!(!code_matches("KTMR", "   "));
+    }
 
     fn acct(s: &str) -> AccountId {
         AccountId::new(s).unwrap_or_else(|e| panic!("{e}"))
