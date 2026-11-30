@@ -17,6 +17,33 @@ window.addEventListener('DOMContentLoaded', () => {
       if (phish) { phish.click(); await wait(1500); }
       await R('ui-reader-title', (document.querySelector('#reader h1') || {}).textContent);
       await R('ui-signals', q('#reader .signal').length);
+      // Links: listed by Rust with the real domain; opened only after confirmation.
+      await R('ui-links', q('#reader .links li').length);
+      await R('ui-link-domains', q('#reader .links .domain').map((x) => x.textContent).join(' '));
+      await R('ui-link-warning', q('#reader .links .warn').some((x) => x.textContent.includes('verzamel.example')) ? 'yes' : 'no');
+      await R('ui-link-anchors', q('#reader a').length);
+      const openBtn = q('#reader .links button').find((b) => b.textContent.startsWith('Openen'));
+      await R('ui-link-open-disabled', openBtn && openBtn.disabled ? 'yes' : 'no');
+      if (openBtn && !openBtn.disabled) {
+        openBtn.click(); await wait(300);
+        await R('ui-link-dialog-domain', document.getElementById('link-domain').textContent);
+        const layout = document.querySelector('.layout');
+        await R('ui-link-background-inert', layout && layout.inert ? 'yes' : 'no');
+        document.getElementById('link-cancel').click(); await wait(500);   // cancel: nothing opens
+        await R('ui-link-background-back', layout && !layout.inert ? 'yes' : 'no');
+        openBtn.click();
+        document.getElementById('link-open').click();                      // too early: ignored
+        await wait(600);
+        document.getElementById('link-open').click(); await wait(800);     // armed: opens once
+        await R('ui-link-status', document.getElementById('status').textContent);
+      }
+      let forged = 'allowed';
+      try {
+        const list = await window.__TAURI__.core.invoke('list_messages', {});
+        const pm = list.messages.find((m) => (m.subject || '').includes('geblokkeerd'));
+        await window.__TAURI__.core.invoke('open_link', { id: pm.id, index: 0, url: 'https://evil.example/' });
+      } catch (e) { forged = 'refused: ' + e; }
+      await R('ui-link-forged', forged);
       if (hostile) { hostile.click(); await wait(1500); }
       await R('ui-reader-imgs', q('#reader img').length);
       const body = (document.querySelector('#reader .body') || {}).textContent || '';

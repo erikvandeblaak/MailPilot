@@ -486,6 +486,14 @@ Opmaak per dreiging: aanvalsoppervlak → impact → waarschijnlijkheid → miti
   - `doctor` detecteert of meldt onderschepping niet.
 - **Testscenario:** bestaande tests `untrusted_certificate_is_rejected` (een server met een certificaat van een niet-vertrouwde CA wordt geweigerd) en `intercepted_tls_is_refused_for_pinned_server` (op een machine waar de verbinding naar de lokale testserver wordt onderschept, wordt de vastgepinde verbinding geweigerd; zonder onderschepper controleert deze test niets) in `crates/mailpilot-imap/tests/imap_server.rs`. Neveneffect: de overige IMAP-protocoltests in dat bestand kunnen op zo'n machine hun lokale testserver niet bereiken zoals bedoeld; ze detecteren de onderschepping, slaan hun controles over met een melding en tellen als geslaagd. Het protocolgedrag wordt daarom volledig op Linux/CI getest. Geen aparte test voor `ca_file` bij SMTP. **Niet live geverifieerd** tegen een echte provider met en zonder onderschepping.
 
+### D26. Links openen en één exemplaar van de app (2026-11-30)
+
+- **Aanvalsoppervlak:** (a) adressen in onbetrouwbare mailtekst die in de app als link worden aangeboden en na bevestiging in de standaardbrowser worden geopend; (b) de naam waaronder slechts één vertrouwde app tegelijk draait (Windows: mutex en verborgen venster; Linux: D-Bus-naam).
+- **Impact:** (a) de gebruiker belandt op een phishingpagina, of een gecompromitteerd hoofdvenster opent een webpagina zonder bevestiging; (b) een start vanuit het Startmenu doet niets.
+- **Mitigatie:** alleen `http`/`https`, genormaliseerd door `url`; het getoonde domein is de host van precies het adres dat wordt geopend, met waarschuwingen voor tekst vóór `@`, IP-adressen, internationale namen en `http`. Rust opent alleen een link die het zelf in het geopende bericht vond, en alleen bij `Interface::Gui`. Geen shell: `ShellExecuteExW` of `xdg-open` met het adres als één argument. Het zoeken naar links is lineair begrensd [geïmplementeerd, GUI_DESIGN § 10h]. Beperkte starts en zelftests nemen nooit deel aan "één exemplaar" en hebben een eigen identiteit [geïmplementeerd, § 5.6].
+- **Restrisico:** de bevestiging bestaat alleen in de pagina (bewust geaccepteerd, § 10h). [ZELFDE-GEBRUIKER] een proces kan de naam van de app eerder claimen; een start vanuit het Startmenu stopt dan zonder venster. Dat is hinder, geen toegang: met de naam krijgt het proces niets van MailPilot. Lijkende domeinen zonder internationale tekens worden niet herkend.
+- **Testscenario:** unit-tests in `mailpilot-gui/src/links.rs` en `main.rs`; UI-zelftest (`ui_links_*`, `ui_link_*`, `ui_forged_link_refused_by_rust`, `ui_limited_link_open_disabled_and_refused`); meting van twee starts met een scratchprofiel. De echte browserstart is niet geautomatiseerd getest.
+
 ## 7. Buiten beschouwing
 
 - Aanvallers met beheerders- of kernelrechten; fysieke toegang; een gecompromitteerd besturingssysteem.
@@ -498,7 +506,7 @@ Opmaak per dreiging: aanvalsoppervlak → impact → waarschijnlijkheid → miti
 ## 8. Grootste restrisico's (gerangschikt)
 
 1. **[ZELFDE-GEBRUIKER]** — een agent met shelltoegang kan goedkeuring, configuratie, credentials, privacyprofiel en auditlog omzeilen of vervalsen (D22, D16, D18, D21, D23, D24). Alleen te beperken van buitenaf: AgentShield, sandbox.
-2. **Vertrouwelijke inhoud naar de AI-provider** (D24, D6) — inherent aan het doel; te beperken met het profiel, dat nu voor MCP en de niet-interactieve CLI geldt maar nog niet voor alle CLI-opdrachten.
+2. **Vertrouwelijke inhoud naar de AI-provider** (D24, D6) — inherent aan het doel; te beperken met het profiel, dat geldt voor MCP, de niet-interactieve CLI (alle opdrachten die e-mail of lokale gegevens tonen) en de beperkte app.
 3. **Goedkeuren zonder lezen** — de mens is de controle; prompt-injectie mikt op overtuigende concepten (D1, D7).
 4. **Niets is live geverifieerd** — de mitigaties zijn gebouwd en geautomatiseerd getest tegen nagebootste servers, maar nog nooit uitgeprobeerd met een echt Protagonist- of Gmail-account, in een echte Claude Code- of Codex-sessie of in een echte terminal. Fouten die alleen tegen echte tegenpartijen zichtbaar worden, zijn nog niet gevonden.
 5. **TLS-interceptie door lokale software** (D25) — zonder `ca_file` onzichtbaar; voor Gmail niet af te weren.

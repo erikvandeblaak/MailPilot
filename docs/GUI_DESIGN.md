@@ -60,7 +60,7 @@ Tot fase 2b: bij stap 4 opent de knop *"Goedkeuren in terminal"* het dashboard d
 | Voorkant | **Gewone HTML, CSS en JavaScript-modules, zonder Node.js, npm of bundler**; `withGlobalTauri` | Geen npm-supply-chain, geen buildstap, alles leesbaar |
 | Bouwen | `cargo build`; de app komt in de bestaande installatieprogramma's (Tauri's bundler en tauri-cli zijn niet nodig) | Eén installatieprogramma, geen Node in CI |
 | HTML-sanering | **ammonia 4** in Rust, plus een eigen filter voor `style` | Whitelist-sanering vóór de webview |
-| Tauri-plugins | alleen **`notification`**. Eén-instantie is eigen code, gebonden aan de datamap (§ 5.6) | Geen `shell`, `fs`, `http`, `dialog`, `opener`, `single-instance` |
+| Tauri-plugins | **`notification`** (gepland) en **`single-instance`** (2026-11-30, § 5.6), beide zonder vensterrechten | Geen `shell`, `fs`, `http`, `dialog`, `opener`. Oorspronkelijk was één instantie eigen code met een lockbestand; dat kan het open venster niet naar voren halen, en de vereiste communicatie tussen processen kan zonder `unsafe` alleen via een bibliotheek. Links worden in Rust geopend met de crate `open`, nooit vanuit de pagina (§ 10h) |
 | Geen isolatiepatroon | — | Beschermt tegen onbetrouwbare npm-pakketten (die er niet zijn) en hielp niet tegen een gecompromitteerd hoofdvenster; vensterrechten doen dat wel |
 
 Nieuwe crate: `crates/mailpilot-gui` (binary `mailpilot-gui`), vanaf fase 0.
@@ -212,13 +212,27 @@ schone start, en hij zou alleen schijnzekerheid geven. Het restrisico staat in �
 
 ### 5.6 Eén instantie per datamap (T3, T10)
 
-- Eigen vergrendeling: een lockbestand in de datamap met een exclusieve file-lock. Een tweede
-  start met dezelfde datamap brengt het bestaande venster naar voren en doet verder niets. Argumenten
-  van de tweede start worden genegeerd: geen actie-id's, geen deep links.
-- Een **beperkte** instantie neemt de vergrendeling niet. Een app die door een agent is gestart,
-  houdt de mens dus niet buiten de echte app.
-- Een test-instantie met `MAILPILOT_HOME` heeft een eigen datamap en dus een eigen vergrendeling, en
-  raakt het echte profiel nooit.
+- Gebouwd op 2026-11-30 met `tauri-plugin-single-instance` (Windows: benoemde mutex en een
+  verborgen berichtvenster; Linux: een naam op de D-Bus-sessiebus). Een lockbestand kan het
+  bestaande venster niet naar voren halen; de plugin wel. Een tweede start met dezelfde datamap
+  brengt het bestaande venster naar voren en stopt. Argumenten en werkmap van de tweede start
+  worden genegeerd: geen actie-id's, geen deep links (`main.rs`, `bring_to_front`).
+- Alleen een vertrouwde, gewone start doet mee, onder de `identifier` uit `tauri.conf.json`; bij
+  `MAILPILOT_HOME` volgt er een FNV-1a-hash van de (genormaliseerde) datamap op
+  (`instance_identity`, unit-tests). Op Linux doet de app alleen mee als het adres van de
+  sessiebus geldig is (de plugin zou anders vastlopen).
+- Elke andere start (beperkt, zelftest, Linux zonder bus) krijgt een identiteit van het eigen
+  proces (`….run<pid>`). Zo kan niets hem samenvoegen met de echte app: niet de plugin, en niet
+  GTK, dat applicaties met dezelfde id als één behandelt (review 2026-11-30, bevinding 7). Een
+  app die door een agent is gestart, houdt de mens dus niet buiten de echte app, en een
+  vertrouwde start komt nooit uit bij een beperkt venster.
+- **Gemeten met scratchprofielen, op Windows 11 en in WSL Ubuntu 24.04 (WSLg, echte sessiebus):**
+  twee vertrouwde starts → de tweede stopt binnen 8 s met code 0 en de eerste blijft draaien;
+  beperkt + beperkt, beperkt dan vertrouwd, en vertrouwd dan beperkt → beide draaien, elk met een
+  eigen venster. Niet gemeten op een echte Mint-desktop.
+- **Restrisico:** een proces van dezelfde gebruiker kan de naam eerder claimen. Dan stopt een start
+  vanuit het Startmenu zonder venster, of hij draait los. Dat is hinder, geen toegang: met de naam
+  krijgt het proces niets van MailPilot.
 
 ### 5.7 Goedkeuren in de app (fase 2b, pas na spike en review)
 
@@ -424,10 +438,10 @@ schone start, en hij zou alleen schijnzekerheid geven. Het restrisico staat in �
 | Fase | Inhoud | Klaar als |
 |---|---|---|
 | **0 — spike** ✓ | Kale app op Windows en Mint. Bewijzen: (a) capabilities per venster en de drielijstentest; (b) sandbox-frame via `mailview` zonder IPC en zonder script; (c) CSP met nonces werkt met `withGlobalTauri` zonder bundler; (d) de omgevingscontroles; (e) `incognito` en `data_directory`; (f) navigatieslot | Elk punt aangetoond met een test of een gedocumenteerde meting, op beide systemen |
-| **1 — lees-app** ✓ | `Interface::Gui`/`GuiUntrusted` met `trusted_view`; accounts, mappen, lijst, lezen (platte tekst, signalen, links); Claude-activiteit; wachtrij met "Goedkeuren in terminal"; live bijwerken; één instantie per datamap | U kunt mail lezen en ziet wat Claude doet; alle tests groen op Windows en Linux |
+| **1 — lees-app** ✓ | `Interface::Gui`/`GuiUntrusted` met `trusted_view`; accounts, mappen, lijst, lezen (platte tekst, signalen); Claude-activiteit; wachtrij met "Goedkeuren in terminal"; live bijwerken. (De linklijst en één instantie per datamap stonden hier gepland, maar kwamen pas op 2026-11-30: § 10h en § 5.6) | U kunt mail lezen en ziet wat Claude doet; alle tests groen op Windows en Linux |
 | **2a — schrijven** ✓ | Concepten, schrijfvenster, voorstellen (antwoorden, doorsturen, archiveren, prullenbak); goedkeuren nog in de terminal | Eind-tot-eind: voorstel uit de app → goedkeuren in de terminal → verzonden naar de nagebootste server |
 | **2b — goedkeuren in de app** ✓ | Pas na een **onafhankelijke beveiligingsreview** van fase 0–2a: venster `approval`, sessie in Rust, `may_approve` voor `Gui`, CLAUDE.md bijgewerkt | Review zonder open kritieke of belangrijke bevindingen |
-| **3 — afronding** | "Toon opmaak" (ammonia + `mailview`), sync-interval (configsleutel), installatieprogramma's, documentatie, THREAT_MODEL | Pakketten gebouwd en getest |
+| **3 — afronding** | "Toon opmaak" (ammonia + `mailview`), sync-interval (configsleutel), ~~installatieprogramma's~~ (klaar), ~~links openen na bevestiging~~ (klaar, § 10h), ~~één instantie~~ (klaar, § 5.6), documentatie, THREAT_MODEL | Pakketten gebouwd en getest |
 | **4 — optioneel** | Windows Hello / polkit vóór verzenden | — |
 
 ## 10a. Resultaten fase 0 (2026-11-29)
@@ -709,6 +723,56 @@ Windows en geslaagd op Linux, 278 tests groen op beide systemen.
   (test)sleutelbos en niet in `config.toml`, en het verschijnt in het hoofdvenster. In beperkte
   modus wordt het venster geweigerd. Resultaat: 32/32 vertrouwd en 22/22 beperkt, op Windows en
   Linux.
+
+## 10h. Links openen na bevestiging (2026-11-30, beslissing D4)
+
+- Rust haalt de links uit de getoonde platte tekst (`links.rs`; HTML-mail heeft de adressen daar
+  als voetnoten door `html2text`). Alleen `http`/`https`, genormaliseerd door de `url`-crate,
+  zonder dubbele, hoogstens 100 en hoogstens 2048 tekens. Spaties, aanhalingstekens, punthaken,
+  besturingstekens, richtingsomkeringen (U+202A–U+202E, U+2066–U+2069) en onzichtbare tekens
+  beëindigen een adres. Leestekens aan het eind van een zin horen er niet bij.
+- Per link meldt Rust het echte domein (ASCII, dus `xn--…` bij een internationale naam) en vier
+  waarschuwingen: tekst vóór `@`, IP-adres, internationale domeinnaam, geen `https`.
+- `read_message` geeft de lijst mee en Rust onthoudt hem voor het geopende bericht
+  (`AppState::open_links`). `open_link(id, index, url)` opent alleen een link die precies zo in die
+  lijst staat; de pagina kan geen eigen adres laten openen (test, en in de UI-zelftest een
+  vervalste aanroep). Alleen bij `Interface::Gui`; in beperkte modus geweigerd.
+- De pagina toont de lijst met `textContent`, het domein vet. *Openen…* toont een bevestiging met
+  het domein, het volledige adres en de waarschuwingen; *Annuleren* heeft de focus en Esc sluit.
+  Zolang de bevestiging openstaat, werken andere sneltoetsen niet. In de mailtekst zelf is niets
+  aanklikbaar.
+- Openen: `open::that_detached` met `shellexecute-on-windows` (`ShellExecuteExW`, geen PowerShell
+  of cmd); op Linux `xdg-open` met het adres als één argument. De browser laadt de pagina, niet
+  MailPilot.
+- **Gemeten met `--selftest-ui` (Windows 11 en WSL Ubuntu 24.04):** vertrouwd 39/39, waaronder: twee links met het echte
+  domein en de waarschuwing bij `bank.example@verzamel.example`; geen `<a>` in het leesvenster; de
+  bevestiging toont `verzamel.example`; de achtergrond is zolang inert; na *Annuleren* en na een te
+  vroege klik is niets geopend, en na *Openen* precies die
+  ene link (de zelftest legt vast in plaats van een browser te starten); een vervalste aanroep wordt
+  door Rust geweigerd. Beperkt 24/24: de knop is uitgeschakeld en een directe aanroep wordt
+  geweigerd. De echte browserstart is niet in de zelftest gemeten.
+- **Restrisico:**
+  - **bewust geaccepteerd (review 2026-11-30, bevinding 2):** de bevestiging bestaat alleen in de
+    pagina. Een gecompromitteerd hoofdvenster kan `read_message` en `open_link` aanroepen en zo
+    zonder bevestiging een link openen uit een willekeurig bericht dat het kan lezen; een aanvaller
+    kan zo'n adres per mail sturen. Hetzelfde hoofdvenster kan al alles lezen en voorstellen doen;
+    een eigen bevestiging in Rust vraagt een native dialoog (de dialoogplugin is uitgesloten). Het
+    opent hooguit een webpagina in de browser, en verzenden of goedkeuren kan het daarmee niet;
+  - een domein dat op een bekend domein lijkt zonder internationale tekens (`rnicrosoft.example`)
+    wordt niet herkend;
+  - een link in een HTML-mail waarvan de tekst een ander adres noemt dan de link zelf, wordt in de
+    lijst niet als zodanig gemarkeerd (de phishingsignalen kijken daar al naar).
+
+**Na een onafhankelijke review (2026-11-30, Fable):** geen kritieke bevindingen. Opgelost:
+(1) het zoeken naar links is nu één lineaire doorloop met hoogstens 1000 kandidaten; vier
+kwaadaardige invoeren van 2 MB (duizenden `)`, herhaald `http://`, bijna-treffers, ongeldige
+adressen) kosten samen minder dan 0,1 s (test; vóór de fix naar schatting tot een uur);
+(3) de bevestiging is echt modaal (`inert` op de achtergrond, focus terug na sluiten) en
+*Openen in browser* werkt pas na 400 ms, zodat een dubbelklik niets opent (UI-zelftest);
+(4) bij ingekorte tekst wordt het laatste woord, mogelijk een half adres, niet als link aangeboden
+(test); (6) de datamap wordt genormaliseerd vóór de hash (test); (7) beperkte starts krijgen een
+eigen identiteit (§ 5.6). (2) is bewust geaccepteerd (zie hierboven) en (5) staat bij § 5.6 en in
+THREAT_MODEL D26.
 
 ## 11. Wat verandert in bestaande documenten en regels
 

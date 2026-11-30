@@ -8,6 +8,7 @@ pub const COMMANDS: &[&str] = &[
     "folders",
     "list_messages",
     "read_message",
+    "open_link",
     "pending",
     "claude_activity",
     "sync",

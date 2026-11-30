@@ -1,6 +1,6 @@
 # MailPilot — projectstatus
 
-_Laatst bijgewerkt: 2026-11-29_
+_Laatst bijgewerkt: 2026-11-30_
 
 Legenda: **G** = geïmplementeerd · **AT** = geautomatiseerd getest · **HT** = handmatig getest ·
 **LV** = live geverifieerd (echte provider of echte client) · **NV** = nog niet geverifieerd
@@ -167,3 +167,10 @@ daar onopgemerkt).
   goedkeuringsvenster, code/hash/pogingen in een Rust-sessie, max. 3 pogingen, eenmalig. UI-zelftest
   28/28 (vertrouwd, precies 1 mail verzonden na goedkeuring) en 21/21 (beperkt, niets verzonden) op
   Windows en Linux.
+- 2026-11-30: links in het geopende bericht (lijst met het echte domein en waarschuwingen; openen in
+  de eigen browser pas na bevestiging, alleen een link die Rust in dat bericht vond; GUI_DESIGN
+  § 10h) en één exemplaar van de app (een tweede start uit het Startmenu haalt het open venster naar
+  voren; § 5.6), na een onafhankelijke review (geen kritieke bevindingen; de belangrijke, een
+  traag te maken linkzoeker, is opgelost). UI-zelftest 39/39 vertrouwd en 24/24 beperkt,
+  beveiligingszelftest 14/14, op Windows 11 en WSL Ubuntu 24.04; de echte browserstart is niet in
+  een zelftest gemeten.

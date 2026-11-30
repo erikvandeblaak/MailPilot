@@ -200,6 +200,13 @@ Start **MailPilot** vanuit het Startmenu (Windows) of het menu (Linux Mint).
 - **Midden:** de berichten, met zoeken (`/`) en synchroniseren (`S`).
 - **Rechts:** het geopende bericht als platte tekst. Waarschuwingen voor phishing staan bovenaan.
   Afbeeldingen, scripts en trackers van buiten worden nooit geladen.
+- **Links:** onder het bericht staat *Links in dit bericht*, met per link het echte domein vet.
+  Misleidende adressen (tekst vóór een `@`, een IP-adres, een internationale domeinnaam, geen
+  versleuteling) krijgen een waarschuwing. *Openen…* vraagt eerst bevestiging en opent de link dan
+  in uw eigen browser; *Kopiëren* zet het adres op het klembord. In de tekst zelf is niets
+  aanklikbaar.
+- **Eén venster:** klikt u opnieuw op MailPilot terwijl de app al openstaat, dan komt het open
+  venster naar voren.
 - **Onderin:** *Claude-activiteit*, wat uw AI-assistent deed, in gewone taal.
 - **Schrijven:** *Nieuw bericht* (`N`), *Antwoorden* (`R`) en *Doorsturen* (`F`). Met *Verzenden
   voorstellen* gaat het bericht naar de wachtrij; er wordt nog niets verzonden.

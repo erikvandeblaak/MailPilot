@@ -71,6 +71,22 @@
     <span class="muted">N nieuw · R antwoorden · / zoeken · S synchroniseren · ? help</span>
   </footer>
 
+  <div id="link-confirm" class="overlay" role="dialog" aria-modal="true" aria-labelledby="link-title" hidden>
+    <div class="dialog">
+      <h2 id="link-title">Deze link openen in uw browser?</h2>
+      <p class="muted small">De link gaat naar:</p>
+      <p id="link-domain" class="link-domain"></p>
+      <p id="link-url" class="link-url"></p>
+      <div id="link-warnings"></div>
+      <p class="muted small">Open alleen links die u verwacht. Vul na het openen nooit een wachtwoord
+        in als u niet zeker weet dat dit het echte domein is.</p>
+      <div class="dialog-buttons">
+        <button id="link-cancel" class="btn" type="button">Annuleren</button>
+        <button id="link-open" class="btn primary" type="button">Openen in browser</button>
+      </div>
+    </div>
+  </div>
+
   <div id="help" class="overlay" role="dialog" aria-modal="true" aria-labelledby="help-title" hidden>
     <div class="dialog">
       <h2 id="help-title">Sneltoetsen</h2>

@@ -10,6 +10,7 @@ mod approve;
 mod commands;
 mod commands_list;
 mod drafts;
+mod links;
 mod live;
 mod mailview;
 mod nav;
@@ -51,6 +52,15 @@ fn main() -> ExitCode {
         }
     };
     let webview_dir = paths.data_dir.join("webview");
+    let mut context = tauri::generate_context!();
+    let (identifier, single_instance) = instance_identity(
+        &context.config().identifier,
+        trust.trusted,
+        selftest || selftest_ui,
+        &paths,
+        std::process::id(),
+    );
+    context.config_mut().identifier = identifier;
     let iface = if trust.trusted {
         mailpilot_core::policy::Interface::Gui
     } else {
@@ -85,7 +95,15 @@ fn main() -> ExitCode {
     let watched = svc
         .as_ref()
         .map(|s| (s.paths().db_file.clone(), s.paths().config_file.clone()));
-    let result = tauri::Builder::default()
+    let mut builder = tauri::Builder::default();
+    if single_instance {
+        // Registered first, as the plugin requires. A second trusted launch only brings this
+        // window forward; its arguments and working directory are ignored.
+        builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            bring_to_front(app);
+        }));
+    }
+    let result = builder
         .manage(commands::AppState {
             trust,
             iface,
@@ -97,6 +115,7 @@ fn main() -> ExitCode {
             approval_executing: std::sync::atomic::AtomicBool::new(false),
             lockout: std::sync::Mutex::new(approve::Lockout::default()),
             account_added: std::sync::Mutex::new(None),
+            open_links: std::sync::Mutex::new(None),
             webview_dir: webview_dir.clone(),
             selftest_ui,
         })
@@ -109,6 +128,7 @@ fn main() -> ExitCode {
                 commands::folders,
                 commands::list_messages,
                 commands::read_message,
+                links::open_link,
                 commands::pending,
                 commands::claude_activity,
                 commands::sync,
@@ -195,7 +215,7 @@ fn main() -> ExitCode {
             }
             Ok(())
         })
-        .run(tauri::generate_context!());
+        .run(context);
 
     match result {
         Ok(()) => ExitCode::SUCCESS,
@@ -203,6 +223,76 @@ fn main() -> ExitCode {
             eprintln!("MailPilot Desktop kon niet starten: {e}");
             ExitCode::from(1)
         }
+    }
+}
+
+/// The application identity of this launch, and whether it takes part in "one app at a time"
+/// (GUI_DESIGN § 5.6).
+///
+/// Only a trusted, normal launch takes part, under the shared identity: a limited window
+/// (started from an AI agent) must never be what the user gets when they open MailPilot from
+/// the Start menu. Every other launch (limited, self-test, or Linux without a usable session
+/// bus) gets an identity of its own process, so nothing can merge it with the real app: not the
+/// plugin, and not GTK, which treats applications with the same id as one (security review
+/// 2026-11-30, finding 7). An isolated profile (`MAILPILOT_HOME`) gets an identity derived from
+/// its data directory, so a test launch never brings the real app forward or is taken over by it.
+fn instance_identity(
+    base: &str,
+    trusted: bool,
+    selftest: bool,
+    paths: &mailpilot_app::paths::Paths,
+    pid: u32,
+) -> (String, bool) {
+    if !trusted || selftest || !session_bus_usable() {
+        return (format!("{base}.run{pid}"), false);
+    }
+    if !paths.isolated {
+        return (base.to_owned(), true);
+    }
+    // The same directory written differently (case, relative) is the same profile. Not
+    // `canonicalize`: its result depends on whether the directory exists yet (`\\?\` on
+    // Windows), which differs between the first launch and the next.
+    let dir = std::path::absolute(&paths.data_dir).unwrap_or_else(|_| paths.data_dir.clone());
+    let text = dir.to_string_lossy();
+    #[cfg(windows)]
+    let text = text.to_lowercase();
+    (
+        format!("{base}.profile{:016x}", stable_hash(text.as_bytes())),
+        true,
+    )
+}
+
+/// Linux: the plugin talks over the D-Bus session bus and panics on a malformed
+/// `DBUS_SESSION_BUS_ADDRESS`; without a usable address the app simply runs on its own.
+#[cfg(target_os = "linux")]
+fn session_bus_usable() -> bool {
+    zbus::Address::session().is_ok()
+}
+
+#[cfg(not(target_os = "linux"))]
+fn session_bus_usable() -> bool {
+    true
+}
+
+/// FNV-1a: stable across runs and builds (unlike `DefaultHasher`), only used to name the
+/// single-instance identity of an isolated profile.
+fn stable_hash(bytes: &[u8]) -> u64 {
+    bytes.iter().fold(0xcbf2_9ce4_8422_2325, |h, b| {
+        (h ^ u64::from(*b)).wrapping_mul(0x0100_0000_01b3)
+    })
+}
+
+/// A second launch from the Start menu: show the open main window (or, if that is gone,
+/// any open MailPilot window) instead of starting another copy.
+fn bring_to_front(app: &AppHandle) {
+    use tauri::Manager;
+    let window = app
+        .get_webview_window(MAIN_WINDOW)
+        .or_else(|| app.webview_windows().into_values().next());
+    if let Some(w) = window {
+        let _ = w.unminimize();
+        let _ = w.show();
+        let _ = w.set_focus();
     }
 }
 
@@ -267,4 +357,90 @@ pub(crate) fn approval_init_script(state: &commands::AppState) -> Option<&'stati
     }
     let _ = state;
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use mailpilot_app::paths::Paths;
+    use std::path::Path;
+
+    const BASE: &str = "nl.vandeblaak.mailpilot";
+
+    fn real_profile() -> Paths {
+        let mut p = Paths::under(Path::new("profile"));
+        p.isolated = false;
+        p
+    }
+
+    fn id(trusted: bool, selftest: bool, p: &Paths) -> (String, bool) {
+        instance_identity(BASE, trusted, selftest, p, 4242)
+    }
+
+    #[test]
+    fn only_a_trusted_normal_launch_takes_part() {
+        let p = real_profile();
+        assert_eq!(id(true, false, &p), (BASE.to_owned(), true));
+        // A limited launch (from an agent) gets an identity of its own process: neither the
+        // plugin nor GTK can merge it with the real app.
+        assert_eq!(id(false, false, &p), (format!("{BASE}.run4242"), false));
+        // Self-tests always run on their own.
+        assert_eq!(id(true, true, &p), (format!("{BASE}.run4242"), false));
+    }
+
+    #[test]
+    fn an_isolated_profile_never_shares_the_real_identity() {
+        let a = Paths::under(Path::new("scratch-a"));
+        let b = Paths::under(Path::new("scratch-b"));
+        let (id_a, takes_part) = id(true, false, &a);
+        let (id_b, _) = id(true, false, &b);
+        assert!(takes_part);
+        assert!(
+            id_a.starts_with("nl.vandeblaak.mailpilot.profile"),
+            "{id_a}"
+        );
+        assert_ne!(id_a, BASE);
+        assert_ne!(id_a, id_b);
+        // Stable: the same profile gets the same identity on every launch.
+        assert_eq!(id(true, false, &a).0, id_a);
+    }
+
+    #[test]
+    fn the_same_profile_written_differently_has_one_identity() {
+        let rel = Paths::under(Path::new("scratch-same"));
+        let abs_home = std::path::absolute("scratch-same").unwrap_or_else(|e| panic!("{e}"));
+        let abs = Paths::under(&abs_home);
+        assert_eq!(id(true, false, &rel).0, id(true, false, &abs).0);
+        // Whether the directory exists yet (first launch vs. the next) makes no difference.
+        let dir = std::env::temp_dir().join(format!("mp-si-{}", std::process::id()));
+        let p = Paths::under(&dir);
+        let before = id(true, false, &p).0;
+        std::fs::create_dir_all(&p.data_dir).unwrap_or_else(|e| panic!("{e}"));
+        let after = id(true, false, &p).0;
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(before, after);
+        #[cfg(windows)]
+        {
+            let upper = Paths::under(Path::new(&abs_home.to_string_lossy().to_uppercase()));
+            assert_eq!(id(true, false, &upper).0, id(true, false, &abs).0);
+        }
+    }
+
+    #[test]
+    fn identities_are_valid_application_and_bus_names() {
+        // GTK application ids and D-Bus names: elements of letters and digits (not starting
+        // with a digit), separated by dots.
+        let iso = Paths::under(Path::new("x"));
+        for (name, _) in [
+            id(true, false, &real_profile()),
+            id(false, false, &iso),
+            id(true, false, &iso),
+        ] {
+            for el in name.split('.') {
+                assert!(!el.is_empty(), "{name}");
+                assert!(el.chars().all(|c| c.is_ascii_alphanumeric()), "{name}");
+                assert!(!el.starts_with(|c: char| c.is_ascii_digit()), "{name}");
+            }
+        }
+    }
 }

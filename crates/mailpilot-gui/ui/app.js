@@ -306,6 +306,7 @@
       frag.appendChild(el('pre', { cls: 'body', text: m.body || '(geen tekst)' }));
       if (m.body_truncated) frag.appendChild(el('p', { cls: 'muted small', text: 'De tekst is ingekort.' }));
     }
+    if (m.links && m.links.length) frag.appendChild(renderLinks(id, m.links));
     const atts = (m.attachments || []).filter((a) => !a.inline);
     if (atts.length) {
       frag.appendChild(el('h2', { text: 'Bijlagen' }));
@@ -319,6 +320,85 @@
     const row2 = state.messages.find((x) => x.id === id);
     if (row2 && row2.unread) { row2.unread = false; renderMessages(); renderSelection(); }
   }
+
+  // ---------- links (GUI_DESIGN D4) ----------
+  // Rust lists the links of the open message; the page shows the real domain, asks for
+  // confirmation and then only says "open number N of this message". Nothing in the mail text
+  // itself is clickable.
+  function linkWarnings(l) {
+    const w = [];
+    if (l.userinfo) w.push(`Misleidend adres: de tekst vóór "@" hoort er niet bij. De link gaat echt naar ${l.domain}.`);
+    if (l.idn) w.push('Internationale domeinnaam: kan lijken op een bekende naam, maar een andere zijn.');
+    if (l.ip) w.push('Een IP-adres in plaats van een naam: ongebruikelijk voor betrouwbare websites.');
+    if (l.insecure) w.push('Niet versleuteld (http): wat u daar invult, kan worden meegelezen.');
+    return w;
+  }
+  function renderLinks(id, links) {
+    const wrap = document.createDocumentFragment();
+    wrap.appendChild(el('h2', { text: `Links in dit bericht (${links.length})` }));
+    const ul = el('ul', { cls: 'links' });
+    links.forEach((l, index) => {
+      const what = el('div', { cls: 'what' },
+        el('span', { cls: 'domain', text: l.domain }),
+        ...linkWarnings(l).map((t) => el('div', { cls: 'warn', text: '⚠ ' + t })),
+        el('span', { cls: 'url', text: l.url }));
+      const open = el('button', { cls: 'btn', text: 'Openen…', title: 'Openen in uw browser (na bevestiging)', attrs: { type: 'button' } });
+      if (limited()) { open.disabled = true; open.title = 'Niet beschikbaar in beperkte modus'; }
+      open.addEventListener('click', () => confirmLink(id, index, l));
+      const copy = el('button', { cls: 'btn', text: 'Kopiëren', title: 'Adres kopiëren', attrs: { type: 'button' } });
+      copy.addEventListener('click', async () => {
+        try { await navigator.clipboard.writeText(l.url); status('Adres gekopieerd.'); }
+        catch { status('Kopiëren lukte niet. Selecteer het adres en druk op Ctrl+C.', true); }
+      });
+      ul.appendChild(el('li', {}, what, open, copy));
+    });
+    wrap.appendChild(ul);
+    wrap.appendChild(el('p', { cls: 'muted small', text: 'Links in de tekst zelf zijn niet aanklikbaar. Openen gaat alleen via deze lijst, na uw bevestiging.' }));
+    return wrap;
+  }
+  let pendingLink = null;
+  let linkReturnFocus = null;
+  let linkArmTimer = null;
+  // Everything behind the confirmation is inert: no focus, no clicks, no Enter (review finding 3).
+  function setBackgroundInert(on) {
+    for (const node of document.body.children) {
+      if (node.id !== 'link-confirm' && node.tagName !== 'SCRIPT') node.inert = on;
+    }
+  }
+  function confirmLink(id, index, l) {
+    pendingLink = { id, index, url: l.url, domain: l.domain };
+    linkReturnFocus = document.activeElement;
+    $('link-domain').textContent = l.domain;
+    $('link-url').textContent = l.url;
+    const w = $('link-warnings');
+    clear(w);
+    for (const t of linkWarnings(l)) w.appendChild(el('div', { cls: 'signal high', attrs: { role: 'note' }, text: '⚠ ' + t }));
+    // A double click on "Openen…" must not land on "Openen in browser": armed after a moment.
+    $('link-open').disabled = true;
+    clearTimeout(linkArmTimer);
+    linkArmTimer = setTimeout(() => { $('link-open').disabled = false; }, 400);
+    setBackgroundInert(true);
+    $('link-confirm').hidden = false;
+    $('link-cancel').focus();
+  }
+  function closeLinkConfirm() {
+    pendingLink = null;
+    clearTimeout(linkArmTimer);
+    $('link-confirm').hidden = true;
+    setBackgroundInert(false);
+    if (linkReturnFocus && linkReturnFocus.isConnected) linkReturnFocus.focus();
+    linkReturnFocus = null;
+  }
+  $('link-cancel').addEventListener('click', closeLinkConfirm);
+  $('link-open').addEventListener('click', async () => {
+    const p = pendingLink;
+    closeLinkConfirm();
+    if (!p) return;
+    try {
+      await call('open_link', { id: p.id, index: p.index, url: p.url });
+      status(`Geopend in uw browser: ${p.domain}`);
+    } catch { /* status() shows the reason */ }
+  });
 
   // ---------- drafts & compose (phase 2a) ----------
   async function loadDrafts() {
@@ -550,6 +630,11 @@
     if (e.ctrlKey && e.key === '0') { e.preventDefault(); setScale(1); return; }
     // Block reload and print: the app has no reason for them.
     if ((e.ctrlKey && (e.key === 'r' || e.key === 'p')) || e.key === 'F5') { e.preventDefault(); return; }
+    // While the link confirmation is open, no shortcut may act behind it.
+    if (!$('link-confirm').hidden) {
+      if (e.key === 'Escape') { e.preventDefault(); closeLinkConfirm(); }
+      return;
+    }
     if (e.key === 'Escape') {
       if (!$('help').hidden) { $('help').hidden = true; return; }
       if (inField(e) && state.text) { $('search').value = ''; state.text = ''; loadMessages(true); }

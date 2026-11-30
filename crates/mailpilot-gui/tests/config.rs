@@ -208,9 +208,27 @@ fn devtools_and_extra_plugins_are_not_enabled() {
         "tauri-plugin-http",
         "tauri-plugin-dialog",
         "tauri-plugin-opener",
-        "tauri-plugin-single-instance",
     ] {
         assert!(!cargo.contains(plugin), "{plugin}");
+    }
+    // `single-instance` is allowed since 2026-11-30 (GUI_DESIGN § 5.6), without the deep-link
+    // feature: a second launch may only bring the window forward.
+    let si = cargo
+        .lines()
+        .find(|l| l.starts_with("tauri-plugin-single-instance"))
+        .unwrap_or_default();
+    assert!(!si.contains("deep-link"), "{si}");
+}
+
+/// No window may get a plugin permission: plugins work from Rust only.
+#[test]
+fn no_window_has_plugin_permissions() {
+    for e in std::fs::read_dir(root().join("capabilities")).unwrap_or_else(|e| panic!("{e}")) {
+        let p = e.unwrap_or_else(|e| panic!("{e}")).path();
+        let text = read(&p);
+        for plugin in ["single-instance:", "opener:", "shell:", "notification:"] {
+            assert!(!text.contains(plugin), "{}: {plugin}", p.display());
+        }
     }
 }
 

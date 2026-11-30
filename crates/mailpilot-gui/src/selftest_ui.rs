@@ -21,6 +21,22 @@ static MOCK: OnceLock<Arc<Mutex<mailpilot_app::testkit::MockState>>> = OnceLock:
 /// The service, to verify an account added through the account window.
 static SVC: OnceLock<Arc<MailService>> = OnceLock::new();
 
+/// Links the app asked Rust to open (the UI self-test never starts a browser).
+static OPENED: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+pub fn record_opened_link(url: &str) {
+    if let Ok(mut v) = OPENED.lock() {
+        v.push(url.to_owned());
+    }
+}
+
+fn opened_links() -> Vec<String> {
+    OPENED.lock().map(|v| v.clone()).unwrap_or_default()
+}
+
+/// The misleading link in the phishing message, as Rust normalises it.
+const PHISH_LINK: &str = "https://bank.example@verzamel.example/inloggen";
+
 /// Hostile subject: if the page ever assigned it as HTML, the handler would set `__mp`.
 pub const HOSTILE_SUBJECT: &str = "<img src=x onerror=\"window.__mp=1\">Factuur 2026";
 
@@ -46,7 +62,8 @@ pub fn service(home: &Path) -> Arc<MailService> {
         3,
         "beveiliging@bank.example",
         "Uw account wordt geblokkeerd",
-        "Bevestig vandaag uw gegevens via de link.",
+        "Bevestig vandaag uw gegevens via https://bank.example@verzamel.example/inloggen.
+Meer over veiligheid: https://www.bank.example/veiligheid",
         5,
     );
     phish.reply_to = vec![MailAddress {
@@ -220,8 +237,52 @@ pub fn evaluate(trusted: bool) -> (bool, Value) {
     let added = crate::selftest::reports_of(crate::ACCOUNT_WINDOW, "account-added");
     let (account_saved, password_in_store_only) = account_state();
     let direct = r("ui-direct-propose");
+    let opened = opened_links();
+    let forged = r("ui-link-forged");
     if trusted {
         checks.extend([
+            (
+                "ui_links_listed_with_the_real_domain",
+                r("ui-links") == "2"
+                    && r("ui-link-domains") == "verzamel.example www.bank.example"
+                    && r("ui-link-warning") == "yes",
+                format!(
+                    "{} | {} | {}",
+                    r("ui-links"),
+                    r("ui-link-domains"),
+                    r("ui-link-warning")
+                ),
+            ),
+            (
+                "ui_link_text_in_mail_not_clickable",
+                r("ui-link-anchors") == "0",
+                r("ui-link-anchors"),
+            ),
+            (
+                "ui_link_confirmation_shows_real_domain",
+                r("ui-link-dialog-domain") == "verzamel.example",
+                r("ui-link-dialog-domain"),
+            ),
+            (
+                "ui_link_dialog_is_modal",
+                r("ui-link-background-inert") == "yes" && r("ui-link-background-back") == "yes",
+                format!(
+                    "{} {}",
+                    r("ui-link-background-inert"),
+                    r("ui-link-background-back")
+                ),
+            ),
+            (
+                "ui_link_opened_only_after_confirmation",
+                opened == [PHISH_LINK.to_owned()]
+                    && r("ui-link-status").contains("verzamel.example"),
+                format!("{opened:?} | {}", r("ui-link-status")),
+            ),
+            (
+                "ui_forged_link_refused_by_rust",
+                forged.starts_with("refused") && forged.contains("hoort niet bij"),
+                forged.clone(),
+            ),
             (
                 "ui_write_buttons_enabled",
                 r("ui-reply-disabled") == "no" && r("ui-new-disabled") == "no",
@@ -322,6 +383,14 @@ pub fn evaluate(trusted: bool) -> (bool, Value) {
         ]);
     } else {
         checks.extend([
+            (
+                "ui_limited_link_open_disabled_and_refused",
+                r("ui-link-open-disabled") == "yes"
+                    && forged.starts_with("refused")
+                    && forged.contains("beperkte modus")
+                    && opened.is_empty(),
+                format!("{} | {forged} | {opened:?}", r("ui-link-open-disabled")),
+            ),
             (
                 "ui_limited_write_buttons_disabled",
                 r("ui-reply-disabled") == "yes" && r("ui-new-disabled") == "yes",

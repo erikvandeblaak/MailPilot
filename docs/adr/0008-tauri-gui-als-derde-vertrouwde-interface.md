@@ -21,7 +21,8 @@ Een webview brengt nieuw aanvalsoppervlak mee:
 
 1. **Een crate `mailpilot-gui`** met Tauri 2.13:
    - de voorkant is gewone HTML/CSS/JS, zonder npm;
-   - enige plugin: `notification`;
+   - plugins: `notification` (gepland), en sinds 2026-11-30 `single-instance` zonder vensterrechten
+     (GUI_DESIGN § 5.6: eigen code zonder `unsafe` kan het open venster niet naar voren halen);
    - geen isolatiepatroon (het helpt hier niet; vensterrechten wel).
 2. **`Interface::Gui` en `Interface::GuiUntrusted`**, eenmalig in Rust gekozen vóór er een webview
    bestaat. `Gui` alleen bij een schone omgeving: geen agent-variabelen, geen variabelen of

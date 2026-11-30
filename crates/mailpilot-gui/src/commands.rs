@@ -39,6 +39,8 @@ pub struct AppState {
     pub webview_dir: std::path::PathBuf,
     /// The account added in the account window (the only one it may test or undo).
     pub account_added: std::sync::Mutex<Option<mailpilot_core::ids::AccountId>>,
+    /// The links of the message that is open in the main window (`links.rs`).
+    pub open_links: crate::links::OpenLinks,
     /// UI self-test mode (feature `selftest` only).
     #[cfg_attr(not(feature = "selftest"), allow(dead_code))]
     pub selftest_ui: bool,
@@ -90,7 +92,7 @@ impl AppState {
     }
 }
 
-fn nl(e: mailpilot_core::MailPilotError) -> String {
+pub(crate) fn nl(e: mailpilot_core::MailPilotError) -> String {
     e.render_nl()
 }
 
@@ -185,9 +187,31 @@ pub async fn list_messages(
 
 /// One message as plain text with security signals (never HTML; GUI_DESIGN § 5.3).
 #[tauri::command]
-pub async fn read_message(state: State<'_, AppState>, id: String) -> Result<MessageView, String> {
+pub async fn read_message(state: State<'_, AppState>, id: String) -> Result<ReadResult, String> {
     let key = MessageKey::parse(id.trim()).map_err(nl)?;
-    state.svc()?.read(&key, state.iface).await.map_err(nl)
+    let view = state.svc()?.read(&key, state.iface).await.map_err(nl)?;
+    // Links only from text this interface may see; withheld text has none.
+    let links = view
+        .body
+        .as_deref()
+        .map(|b| {
+            if view.body_truncated {
+                crate::links::extract(crate::links::without_cut_tail(b))
+            } else {
+                crate::links::extract(b)
+            }
+        })
+        .unwrap_or_default();
+    crate::links::remember(&state, &id, &links);
+    Ok(ReadResult { view, links })
+}
+
+/// An opened message with the links Rust found in its text (GUI_DESIGN § 4, D4).
+#[derive(Serialize)]
+pub struct ReadResult {
+    #[serde(flatten)]
+    pub view: MessageView,
+    pub links: Vec<crate::links::Link>,
 }
 
 #[derive(Serialize)]

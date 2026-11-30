@@ -11,6 +11,7 @@
     "allow-folders",
     "allow-list-messages",
     "allow-read-message",
+    "allow-open-link",
     "allow-pending",
     "allow-claude-activity",
     "allow-sync",
