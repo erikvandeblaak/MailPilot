@@ -48,8 +48,8 @@ wijzigingen in `#[cfg(unix)]`-code, paden, rechten of de sleutelbos.
   onder het profiel: `local_only` = account onzichtbaar, `metadata_only` = geen berichttekst, ook niet
   via concepten, actievoorvertoningen of beveiligingssignalen. Nieuwe code die e-mailgegevens of
   lokaal opgeslagen gegevens teruggeeft, krijgt een `Interface` mee en filtert daarop
-  (`ai_gate`, `content_policy`, `action_view_for`). Bekend gat: de CLI-opdrachten `drafts list|show`,
-  `approvals list`, `followups`, `statistics` en `audit` filteren nog niet; maak dat gat niet groter.
+  (`ai_gate`, `content_policy`, `action_view_for`). De CLI doet dat via de `*_for`-functies (`drafts_for`, `pending_views`,
+  `followups_for`, `statistics_for`, `audit_for`) met `cmd::local_iface()`; nooit de ongefilterde variant.
 - **Gmail is alleen tegen een nagebootste API getest.** Claim geen werking met een echt
   Google-account, een echte Claude Code/Codex-sessie of een echte terminal zonder die test.
 - **Redactie vóór opslag en logs.** Niets ongeredigeerd naar auditlog, foutmeldingen of stderr.

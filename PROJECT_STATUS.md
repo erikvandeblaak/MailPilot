@@ -94,21 +94,19 @@ gebruikt altijd de OS-truststore en heeft geen `ca_file`. Zie `docs/TROUBLESHOOT
 2. Live verificatie van Gmail met een eigen Google Cloud-project (`mailpilot accounts add-gmail`): OAuth-stroom, lezen, verzenden, intrekken.
 3. Live verificatie in Claude Code en Codex (`mailpilot install claude|codex`).
 4. TUI in een echte terminal bekijken (Windows Terminal + Linux); screenshots.
-5. Privacyprofiel doortrekken naar de CLI-opdrachten die lokale gegevens tonen (`drafts list|show`, `approvals list`, `followups`, `statistics`, `audit`) wanneer ze niet-interactief of binnen een agent draaien; zie "Bekende beperkingen".
-6. Automatiseringsregels, providerconcepten via een interface, bijlagen opslaan, BCC bij Gmail.
+5. Automatiseringsregels, providerconcepten via een interface, bijlagen opslaan, BCC bij Gmail.
 
 ## Bekende beperkingen
 
 - Een AI-agent onder hetzelfde OS-account met shelltoegang kan in principe de database wijzigen of een pseudo-terminal gebruiken. Aanbevolen: AgentShield-regels (`docs/SECURITY_ARCHITECTURE.md`).
-- **Privacyprofiel en CLI.** `inbox`, `sent`, `search` en `read` passen het privacyprofiel toe zodra de CLI niet-interactief of binnen een AI-agent draait. De opdrachten `drafts list|show`, `approvals list`, `followups`, `statistics` en `audit` lezen lokale gegevens en filteren **niet** op het profiel (`mailpilot-cli/src/cmd.rs`, `approvals.rs`).
-- `mail_accounts`, `mail_privacy_status` en `mail_audit` tonen ook van een Local Only-account de account-id (en bij `mail_accounts` het adres); het auditlog bevat concept- en actie-id's.
-- De bevestigingscode van het dashboard (`mailpilot-tui/src/app.rs`, `code()`) gebruikt nog geen rejection sampling; die van de CLI wel.
-- Gmail: BCC wordt geweigerd bij het voorstellen van een verzending; MailPilot controleert niet of het ingevoerde adres hoort bij het Google-account dat toestemming gaf.
+- **Privacyprofiel en CLI.** Alle CLI-opdrachten die e-mail of lokaal opgeslagen gegevens tonen (`inbox`, `sent`, `search`, `read`, `drafts list|show`, `approvals list`, `followups`, `statistics`, `audit`) passen het privacyprofiel toe zodra de CLI niet-interactief of binnen een AI-agent draait (tests `untrusted_cli_*` in `service_flow.rs`). De herkenning van een agent-omgeving is een signaal, geen grens: een agent die zijn omgevingsvariabelen wist en een pseudo-terminal opent, wordt als mens gezien (zie de eerste beperking).
+- `mail_privacy_status` noemt ook de account-id van een Local Only-account (met het label 'Alleen lokaal'), zodat de AI-client kan uitleggen waarom dat account ontbreekt; adres en berichten blijven verborgen. Het auditlog bevat concept- en actie-id's.
+- Gmail: BCC wordt geweigerd bij het voorstellen van een verzending. Na de toestemming controleert `accounts add-gmail` dat het aangemelde Google-account het opgegeven adres is (anders wordt de autorisatie ingetrokken); dat is alleen tegen de nagebootste API getest.
 - IMAP-zoeken met niet-ASCII-tekst: lokaal filter op de 500 nieuwste berichten.
 - Internationale (SMTPUTF8) e-mailadressen worden voor verzending niet ondersteund.
 - Labels alleen bij Gmail; bij IMAP worden labelacties al bij het voorstellen geweigerd.
 - Bijlagen worden niet doorgestuurd en niet opgeslagen (alleen metadata en risicosignalen).
-- `[logging] level`, `[logging] redact_secrets`, `[application] theme` en `[sync] max_concurrent_requests` staan in de configuratie maar worden door de code niet gelezen.
+- `[application] theme` en `[sync] max_concurrent_requests` staan in de configuratie maar worden door de code niet gelezen (gereserveerd).
 
 
 ## Laatste ronde (na documentatiereview)

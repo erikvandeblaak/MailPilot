@@ -777,6 +777,87 @@ async fn untrusted_cli_gets_the_same_privacy_as_mcp() {
     assert_eq!(ok(svc.pending_views(10, Interface::Tui)).len(), 1);
 }
 
+/// The CLI commands `followups`, `statistics`, `drafts list|show`, `approvals list` and `audit`
+/// go through these `*_for` functions with `Interface::Cli` when not run by a human (scripts,
+/// agent shells). Follow-ups and statistics of a `local_only` account stay hidden.
+#[tokio::test]
+async fn untrusted_cli_followups_and_statistics_follow_the_profile() {
+    let dir = tempfile::tempdir().unwrap_or_else(|e| panic!("{e}"));
+    let mut c = cfg(SecurityMode::Draft);
+    c.privacy.profile = PrivacyProfile::LocalOnly;
+    let (svc, state) = testkit::service(c, dir.path());
+    {
+        let mut st = state.lock().unwrap_or_else(|e| panic!("{e}"));
+        let mut sent = testkit::message(
+            &prot(),
+            "Sent",
+            10,
+            "erik@example.test",
+            "Geheime offerte",
+            "Hierbij",
+            60 * 24 * 5,
+        );
+        sent.summary.to = vec![mailpilot_core::model::MailAddress {
+            name: None,
+            email: "klant@client.example".into(),
+        }];
+        st.folders.insert("Sent".into(), vec![sent]);
+    }
+    let _ = svc.sync(None).await;
+    for iface in [Interface::Cli, Interface::Mcp, Interface::GuiUntrusted] {
+        assert!(
+            ok(svc.followups_for(None, 10, iface)).is_empty(),
+            "{iface:?}"
+        );
+        assert!(svc.statistics_for(None, 14, iface).is_err(), "{iface:?}");
+        assert!(
+            svc.statistics_for(Some(&prot()), 14, iface).is_err(),
+            "{iface:?}"
+        );
+    }
+    for iface in [Interface::Tui, Interface::CliInteractive, Interface::Gui] {
+        assert_eq!(ok(svc.followups_for(None, 10, iface)).len(), 1, "{iface:?}");
+        assert!(svc.statistics_for(None, 14, iface).is_ok(), "{iface:?}");
+    }
+}
+
+/// `metadata_only`: the untrusted CLI sees that a draft exists, never its text (a draft may
+/// quote received mail), and proposals carry no body either.
+#[tokio::test]
+async fn untrusted_cli_metadata_only_masks_draft_and_action_text() {
+    let dir = tempfile::tempdir().unwrap_or_else(|e| panic!("{e}"));
+    let mut c = cfg(SecurityMode::Approval);
+    c.privacy.profile = PrivacyProfile::MetadataOnly;
+    let (svc, _state) = testkit::service(c, dir.path());
+    let d = ok(svc.create_draft(
+        &prot(),
+        DraftInput {
+            to: vec!["a@client.example".into()],
+            subject: "Onderwerp mag".into(),
+            body: "geheime citaattekst".into(),
+            ..Default::default()
+        },
+        Interface::Tui,
+    ));
+    ok(svc.prepare_send(&d.id, None, Interface::Tui));
+    for iface in [Interface::Cli, Interface::Mcp] {
+        let drafts = ok(svc.drafts_for(None, 10, iface));
+        assert_eq!(drafts.len(), 1, "{iface:?}");
+        assert_eq!(drafts[0].draft.subject, "Onderwerp mag");
+        assert!(
+            !drafts[0].draft.body_text.contains("geheime"),
+            "{iface:?}: {}",
+            drafts[0].draft.body_text
+        );
+        let views = ok(svc.pending_views(10, iface));
+        assert_eq!(views.len(), 1, "{iface:?}");
+        let json = serde_json::to_string(&views[0]).unwrap_or_else(|e| panic!("{e}"));
+        assert!(!json.contains("geheime"), "{iface:?}: {json}");
+    }
+    let own = ok(svc.drafts_for(None, 10, Interface::CliInteractive));
+    assert!(own[0].draft.body_text.contains("geheime citaattekst"));
+}
+
 /// Desktop app (GUI_DESIGN § 5.2): a clean start (`Gui`) sees everything like the dashboard;
 /// a start from an agent (`GuiUntrusted`) falls under the privacy profile like MCP. Neither
 /// may approve before phase 2b.

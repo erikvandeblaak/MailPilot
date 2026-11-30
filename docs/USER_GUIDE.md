@@ -497,9 +497,9 @@ worden, en gerust weer terug.
 Het profiel geldt voor alles behalve uw eigen interactieve terminal en het dashboard:
 
 - voor de MCP-tools van Claude Code en Codex;
-- voor de CLI zodra die in een script, een pipe of de shell van een AI-agent draait, bij `inbox`,
-  `sent`, `search` en `read`. (`drafts list|show`, `approvals list`, `followups`, `statistics` en
-  `audit` filteren nog niet.)
+- voor de CLI zodra die in een script, een pipe of de shell van een AI-agent draait, bij alle opdrachten die e-mail
+  of lokaal opgeslagen gegevens tonen (`inbox`, `sent`, `search`, `read`, `drafts`, `approvals list`,
+  `followups`, `statistics` en `audit`).
 
 In uw eigen terminal ziet u altijd alles.
 
