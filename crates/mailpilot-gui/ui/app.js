@@ -99,8 +99,40 @@
 
   // ---------- accounts & folders ----------
   async function loadAccounts() {
+    const before = new Map(state.accounts.map((a) => [String(a.id), a.mailbox_rev]));
     try { state.accounts = await call('accounts'); } catch { state.accounts = []; }
+    const now = new Map(state.accounts.map((a) => [String(a.id), a.mailbox_rev]));
+    // An account removed, or pointed at another mailbox (address or server), elsewhere: its
+    // folders and the messages shown from it are fetched again.
+    const stale = [...before.keys()].filter((id) => now.get(id) !== before.get(id));
+    if (stale.length === 0) { renderAccounts(); return; }
+    for (const id of stale) delete state.folders[id];
+    if (state.account && !now.has(state.account)) {
+      state.account = null;
+      state.folder = null;
+    } else if (state.account && stale.includes(state.account)) {
+      state.folder = null;
+      try { state.folders[state.account] = await call('folders', { account: state.account }); }
+      catch { state.folders[state.account] = []; }
+    }
     renderAccounts();
+    // A message of that account may be open: close it, so no shortcut acts on it.
+    if (state.current && stale.includes(String(state.current.account))) closeReader();
+    if (state.accounts.length === 0) {
+      // The last account is gone: nothing of it stays on screen.
+      closeReader();
+      state.messages = [];
+      state.cursor = null;
+      state.selected = -1;
+      renderMessages();
+      $('list-title').textContent = listTitle();
+      $('list-status').textContent = '';
+    } else {
+      await loadMessages(true);
+    }
+  }
+  async function editAccount(id) {
+    try { await call('open_account_window', { account: id }); } catch { /* shown */ }
   }
   function navItem(label, selected, onClick, extra) {
     const li = el('li', { attrs: { role: 'option', 'aria-selected': selected ? 'true' : 'false', tabindex: '0' } },
@@ -123,8 +155,17 @@
     }
     for (const a of state.accounts) {
       const id = String(a.id);
+      const extra = [el('span', { cls: 'count', text: a.email })];
+      if (!limited()) {
+        const gear = el('button', { cls: 'btn gear', text: '⚙', attrs: {
+          type: 'button', title: 'Account bewerken of verwijderen',
+          'aria-label': `Instellingen van ${a.display_name || id}` } });
+        gear.addEventListener('click', (e) => { e.stopPropagation(); editAccount(id); });
+        gear.addEventListener('keydown', (e) => e.stopPropagation());
+        extra.push(gear);
+      }
       ul.appendChild(navItem(a.display_name || id, state.account === id && !state.folder,
-        () => selectAccount(id), el('span', { cls: 'count', text: a.email })));
+        () => selectAccount(id), el('span', { cls: 'acct-extra' }, ...extra)));
       if (state.account === id) {
         for (const f of state.folders[id] || []) {
           const li = navItem(f.name, state.folder === f.id, () => selectFolder(f),

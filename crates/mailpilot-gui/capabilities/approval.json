@@ -9,6 +9,7 @@
     "allow-approval-open",
     "allow-approval-status",
     "allow-approve",
-    "allow-reject"
+    "allow-reject",
+    "allow-close-self"
   ]
 }

@@ -1,6 +1,6 @@
 # MailPilot — projectstatus
 
-_Laatst bijgewerkt: 2026-11-30_
+_Laatst bijgewerkt: 2026-12-03_
 
 Legenda: **G** = geïmplementeerd · **AT** = geautomatiseerd getest · **HT** = handmatig getest ·
 **LV** = live geverifieerd (echte provider of echte client) · **NV** = nog niet geverifieerd
@@ -41,14 +41,17 @@ getest tegen nagebootste servers, een nagebootste provider of een testterminal.
 
 ## Testresultaten
 
-Gemeten op 2026-11-29 op Windows 11 bij het bijwerken van deze documentatie:
+Gemeten op 2026-12-03 (account bewerken en verwijderen in de app):
 
 | Opdracht | Windows 11 | WSL Ubuntu 24.04 |
 |---|---|---|
-| `cargo test --workspace --no-fail-fast` | **233 geslaagd, 0 gefaald, 0 genegeerd** | **233 geslaagd, 0 gefaald, 0 genegeerd** (gemeten 2026-11-29, na de laatste privacyfixes) |
-| `cargo clippy --workspace --all-targets -- -D warnings` | schoon | schoon volgens de laatste run van de ontwikkelaar; niet opnieuw gemeten |
-| `cargo deny check` (cargo-deny 0.22.1) | advisories ok, bans ok, licenses ok, sources ok | — |
-| `cargo fmt --all -- --check` | in deze ronde niet uitgevoerd | niet opnieuw gemeten |
+| `cargo test --workspace --no-fail-fast` | **306 geslaagd, 0 gefaald, 0 genegeerd** | **306 geslaagd, 0 gefaald, 0 genegeerd** |
+| `cargo clippy --workspace --all-targets -- -D warnings` | schoon | schoon |
+| `cargo deny check` (cargo-deny 0.22.1) | advisories ok, bans ok, licenses ok, sources ok (gemeten 2026-11-29) | — |
+| `cargo fmt --all -- --check` | schoon | schoon |
+
+Bij deze meting stond Norton op de ontwikkelmachine uit. Daardoor zijn de IMAP-protocoltests ook op
+Windows volledig uitgevoerd en niet overgeslagen (zie de kanttekening hieronder).
 
 Verdeling van de (eerdere) 229 tests op Windows — inmiddels 233 door extra regressietests: app 13 + 8 (`adversarial_service`) + 17 (`service_flow`),
 cli 6, core 60 + 22 (`adversarial`), gmail 8 + 6 (`mock_api`), imap 22 + 7 (`imap_server`),
@@ -174,3 +177,9 @@ daar onopgemerkt).
   traag te maken linkzoeker, is opgelost). UI-zelftest 39/39 vertrouwd en 24/24 beperkt,
   beveiligingszelftest 14/14, op Windows 11 en WSL Ubuntu 24.04; de echte browserstart is niet in
   een zelftest gemeten.
+- 2026-12-03: account bewerken en verwijderen in de app (⚙ per account; GUI_DESIGN § 10i), na een
+  onafhankelijke review (geen beveiligingslek; twee belangrijke bevindingen opgelost en getest).
+  Gevonden en opgelost: *Sluiten* in het account- en goedkeuringsvenster werkte niet, omdat WebView2
+  `window.close()` negeert. UI-zelftest 44/44 vertrouwd en 25/25 beperkt, beveiligingszelftest
+  geslaagd, op Windows 11. De UI-zelftest is deze ronde niet onder WSLg herhaald; de Rust-tests,
+  clippy en fmt wel.

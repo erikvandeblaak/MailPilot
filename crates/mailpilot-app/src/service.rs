@@ -107,6 +107,56 @@ impl NewImapAccount {
     }
 }
 
+/// One server of an account, as shown in the edit form (no secrets).
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct ServerDetails {
+    pub host: String,
+    pub port: u16,
+    pub security: crate::config::TlsMode,
+    pub username: String,
+    /// A pinned CA file is kept as is; the app only shows that one is set.
+    pub pinned_ca: bool,
+}
+
+/// An account's settings for the edit form of a trusted interface. Never contains a
+/// password; `has_password` only says whether one is stored.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct AccountDetails {
+    pub id: String,
+    pub provider: ProviderKind,
+    pub email: String,
+    pub display_name: String,
+    pub sender_name: String,
+    pub signature: String,
+    pub enabled: bool,
+    pub imap: Option<ServerDetails>,
+    pub smtp: Option<ServerDetails>,
+    pub has_password: bool,
+    /// A separate SMTP password is stored (changing the IMAP password then leaves it alone).
+    pub has_smtp_password: bool,
+}
+
+/// What [`MailService::update_account`] changed (Dutch field names, never values).
+#[derive(Debug, Clone, Default, Serialize, PartialEq, Eq)]
+pub struct AccountUpdate {
+    pub changed: Vec<&'static str>,
+    pub password_changed: bool,
+    /// The message cache was emptied because the mailbox (address or IMAP server) changed.
+    pub cache_reset: bool,
+    /// Saved, but something afterwards did not work (Dutch, for the user).
+    pub warnings: Vec<String>,
+}
+
+/// Result of [`MailService::remove_account`].
+#[derive(Debug, Clone, Default, Serialize, PartialEq, Eq)]
+pub struct AccountRemoved {
+    /// Gmail only: whether access at Google was revoked (`None` = nothing to revoke).
+    pub google_revoked: Option<bool>,
+    /// The account is gone from the configuration, but a clean-up step failed (Dutch, for the
+    /// user). Removing it again is not possible, so this is reported instead of an error.
+    pub warnings: Vec<String>,
+}
+
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 pub struct InboxResult {
     pub messages: Vec<SummaryView>,
@@ -2020,10 +2070,321 @@ impl MailService {
         Ok(id)
     }
 
+    /// An account's settings for the edit form. Only a human at a trusted interface may see
+    /// them (they include server names and usernames, never a password).
+    pub fn account_details(&self, id: &AccountId, iface: Interface) -> Result<AccountDetails> {
+        use crate::credentials::SecretKind;
+        if !iface.may_approve() {
+            return Err(MailPilotError::policy(
+                "Accountinstellingen zijn alleen zichtbaar in de vertrouwde lokale MailPilot-interface.",
+            ));
+        }
+        let cfg = self.config();
+        let a = cfg.account(id)?;
+        let server = |s: &crate::config::ServerConfig| ServerDetails {
+            host: s.host.clone(),
+            port: s.port,
+            security: s.security,
+            username: s.username.clone(),
+            pinned_ca: s.ca_file.is_some(),
+        };
+        let stored = |k| matches!(self.credentials.get(id, k), Ok(Some(_)));
+        Ok(AccountDetails {
+            id: id.to_string(),
+            provider: a.provider,
+            email: a.email.clone(),
+            display_name: a.display_name.clone(),
+            sender_name: a.sender_name.clone().unwrap_or_default(),
+            signature: a.signature.clone().unwrap_or_default(),
+            enabled: a.enabled,
+            imap: a.imap.as_ref().map(server),
+            smtp: a.smtp.as_ref().map(server),
+            has_password: match a.provider {
+                ProviderKind::Gmail => stored(SecretKind::GmailRefreshToken),
+                ProviderKind::ImapSmtp => stored(SecretKind::ImapPassword),
+            },
+            has_smtp_password: stored(SecretKind::SmtpPassword),
+        })
+    }
+
+    /// Change an existing account (human at a trusted interface only). The account id never
+    /// changes (`a.id` must match). Empty fields follow the same defaults as adding: empty SMTP
+    /// server = IMAP server, empty username = e-mail address, empty display name = id.
+    /// For Gmail only the display name, sender name and signature can change (the address is
+    /// bound to the Google authorisation). A pinned CA file, folder names and the per-account
+    /// privacy profile are kept. `password` (`None` = keep) replaces the IMAP password; when
+    /// saving the configuration fails, the previous password is put back.
+    ///
+    /// When the mailbox changes (address, IMAP server, port, security or username), the message
+    /// cache is emptied, so nothing of the old mailbox is shown as if it were in the new one.
+    /// Open send proposals keep their old sender and are refused at execution
+    /// ("Afzender komt niet meer overeen met het account").
+    pub async fn update_account(
+        &self,
+        id: &AccountId,
+        a: NewImapAccount,
+        password: Option<&secrecy::SecretString>,
+        iface: Interface,
+    ) -> Result<AccountUpdate> {
+        use crate::config::ServerConfig;
+        use crate::credentials::{SecretKind, StoreStatus};
+        use secrecy::ExposeSecret;
+        if !iface.may_approve() {
+            return Err(MailPilotError::policy(
+                "Een account wijzigen kan alleen in de vertrouwde lokale MailPilot-interface.",
+            ));
+        }
+        a.check_limits()?;
+        if a.id.trim() != id.as_str() {
+            return Err(MailPilotError::validation(
+                "De account-id kan niet worden gewijzigd.",
+            ));
+        }
+        let password = password.filter(|p| !p.expose_secret().is_empty());
+        if let Some(p) = password
+            && p.expose_secret().chars().count() > MAX_PASSWORD_CHARS
+        {
+            return Err(MailPilotError::validation("Het wachtwoord is te lang."));
+        }
+        let _guard = self.account_lock.lock().await;
+        // Work on what is on disk now; refuse rather than overwrite an unreadable file.
+        let on_disk = Config::load(&self.paths.config_file)?;
+        let Some(old) = on_disk.accounts.get(id.as_str()).cloned() else {
+            return Err(MailPilotError::not_found(format!(
+                "Account '{id}' bestaat niet."
+            )));
+        };
+        let mut acc = old.clone();
+        acc.display_name = match a.display_name.trim() {
+            "" => id.to_string(),
+            d => d.to_owned(),
+        };
+        acc.sender_name = Some(a.sender_name.trim().to_owned()).filter(|s| !s.is_empty());
+        acc.signature = Some(a.signature.trim_end().to_owned()).filter(|s| !s.trim().is_empty());
+        let email = a.email.trim().to_owned();
+        match old.provider {
+            ProviderKind::Gmail => {
+                if !email.eq_ignore_ascii_case(&old.email) {
+                    return Err(MailPilotError::validation(
+                        "Het adres van een Gmail-account kan niet worden gewijzigd; verwijder het \
+                         account en voeg het opnieuw toe.",
+                    ));
+                }
+                if password.is_some() {
+                    return Err(MailPilotError::validation(
+                        "Een Gmail-account heeft geen wachtwoord in MailPilot.",
+                    ));
+                }
+            }
+            ProviderKind::ImapSmtp => {
+                mailpilot_core::model::MailAddress::outgoing(&email, None)?;
+                let imap_host = a.imap_host.trim().to_lowercase();
+                if imap_host.is_empty() {
+                    return Err(MailPilotError::validation("Een IMAP-server is verplicht."));
+                }
+                let smtp_host = match a.smtp_host.trim() {
+                    "" => imap_host.clone(),
+                    h => h.to_lowercase(),
+                };
+                let username = match a.username.trim() {
+                    "" => email.clone(),
+                    u => u.to_owned(),
+                };
+                // A separate SMTP username (only possible in config.toml; the form shows one
+                // username) is kept as it is.
+                let smtp_username = match (&old.imap, &old.smtp) {
+                    (Some(i), Some(s)) if s.username != i.username => s.username.clone(),
+                    _ => username.clone(),
+                };
+                // A pinned CA belongs to one server: keep it only while the host stays.
+                let ca = |s: &Option<ServerConfig>, host: &str| {
+                    s.as_ref()
+                        .filter(|s| s.host.eq_ignore_ascii_case(host))
+                        .and_then(|s| s.ca_file.clone())
+                };
+                acc.email = email;
+                acc.imap = Some(ServerConfig {
+                    ca_file: ca(&old.imap, &imap_host),
+                    host: imap_host,
+                    port: a.imap_port,
+                    security: a.imap_security,
+                    username: username.clone(),
+                });
+                acc.smtp = Some(ServerConfig {
+                    ca_file: ca(&old.smtp, &smtp_host),
+                    host: smtp_host,
+                    port: a.smtp_port,
+                    security: a.smtp_security,
+                    username: smtp_username,
+                });
+            }
+        }
+        let mut changed = Vec::new();
+        let server_changed = |o: &Option<ServerConfig>, n: &Option<ServerConfig>| {
+            let key = |s: &Option<ServerConfig>| {
+                s.as_ref().map(|s| {
+                    (
+                        s.host.to_ascii_lowercase(),
+                        s.port,
+                        s.security,
+                        s.username.clone(),
+                    )
+                })
+            };
+            key(o) != key(n)
+        };
+        if acc.display_name != old.display_name {
+            changed.push("weergavenaam");
+        }
+        if acc.sender_name != old.sender_name {
+            changed.push("naam");
+        }
+        if acc.signature != old.signature {
+            changed.push("handtekening");
+        }
+        if acc.email != old.email {
+            changed.push("e-mailadres");
+        }
+        let imap_changed = server_changed(&old.imap, &acc.imap);
+        if imap_changed {
+            changed.push("IMAP-server");
+        }
+        if server_changed(&old.smtp, &acc.smtp) {
+            changed.push("SMTP-server");
+        }
+        let mailbox_changed = imap_changed || !acc.email.eq_ignore_ascii_case(&old.email);
+        if changed.is_empty() && password.is_none() {
+            return Ok(AccountUpdate::default());
+        }
+        let mut probe = on_disk;
+        probe.accounts.insert(id.to_string(), acc.clone());
+        probe.validate()?;
+        // The password first (the old one is kept to put back), then the configuration.
+        let previous = if let Some(new_pw) = password {
+            if let StoreStatus::Unavailable { reason } = self.credentials.status() {
+                return Err(MailPilotError::credential_store(format!(
+                    "De beveiligde opslag is niet beschikbaar: {reason}"
+                ))
+                .with_hint("MailPilot slaat wachtwoorden nooit onversleuteld op."));
+            }
+            let creds = self.credentials.clone();
+            let cid = id.clone();
+            let secret = new_pw.clone();
+            let old_pw = tokio::task::spawn_blocking(move || {
+                let old = creds.get(&cid, SecretKind::ImapPassword)?;
+                creds.set(&cid, SecretKind::ImapPassword, &secret)?;
+                Ok::<_, MailPilotError>(old)
+            })
+            .await
+            .map_err(|e| {
+                MailPilotError::internal(format!("Opslaan van het wachtwoord mislukte: {e}"))
+            })??;
+            self.audit_event(
+                "credential.set",
+                Some(id),
+                iface,
+                Some(SecretKind::ImapPassword.label_nl().into()),
+            );
+            Some(old_pw)
+        } else {
+            None
+        };
+        if !changed.is_empty() {
+            // Re-read just before saving (the keyring call above may have waited for an unlock
+            // prompt): a setting changed meanwhile in a terminal is kept, and an account changed
+            // meanwhile is not overwritten with what this form was based on.
+            let saved = match Config::load(&self.paths.config_file) {
+                Ok(mut fresh) if fresh.accounts.get(id.as_str()) == Some(&old) => {
+                    fresh.accounts.insert(id.to_string(), acc);
+                    match fresh.validate() {
+                        Ok(()) => self.save_config(fresh, iface).await,
+                        Err(e) => Err(e),
+                    }
+                }
+                Ok(_) => Err(MailPilotError::validation(format!(
+                    "Account '{id}' is intussen elders gewijzigd of verwijderd. Open het opnieuw \
+                     en probeer het nog eens."
+                ))),
+                Err(e) => Err(e),
+            };
+            if let Err(e) = saved {
+                if let Some(old_pw) = previous {
+                    let creds = self.credentials.clone();
+                    let cid = id.clone();
+                    let restored = tokio::task::spawn_blocking(move || match old_pw {
+                        Some(p) => creds.set(&cid, SecretKind::ImapPassword, &p),
+                        None => creds.delete(&cid, SecretKind::ImapPassword),
+                    })
+                    .await
+                    .map_err(|e| MailPilotError::internal(e.to_string()))
+                    .and_then(|r| r);
+                    self.audit(
+                        "credential.rollback",
+                        None,
+                        Some(id),
+                        iface,
+                        if restored.is_ok() {
+                            AuditOutcome::Ok
+                        } else {
+                            AuditOutcome::Failed
+                        },
+                        None,
+                        None,
+                    );
+                    if restored.is_err() {
+                        return Err(e.with_hint(
+                            "Het nieuwe wachtwoord is al opgeslagen en het oude kon niet worden \
+                             teruggezet; stel het zo nodig opnieuw in.",
+                        ));
+                    }
+                }
+                return Err(e);
+            }
+        }
+        // The connection with the old settings or password must not be reused.
+        self.providers.lock().await.clear();
+        self.audit_event(
+            "account.updated",
+            Some(id),
+            iface,
+            Some({
+                let mut d = changed.join(", ");
+                if password.is_some() {
+                    if !d.is_empty() {
+                        d.push_str(", ");
+                    }
+                    d.push_str("wachtwoord");
+                }
+                d
+            }),
+        );
+        let mut warnings = Vec::new();
+        let mut cache_reset = false;
+        if mailbox_changed {
+            match self.with_store(|s| s.reset_message_cache(id)) {
+                Ok(()) => cache_reset = true,
+                Err(e) => {
+                    tracing::error!("cache legen mislukt: {}", e.message);
+                    warnings.push(
+                        "De lokale kopie van het oude postvak kon niet worden geleegd; \
+                         MailPilot controleert bij het ophalen of mappen bij de server horen."
+                            .to_owned(),
+                    );
+                }
+            }
+        }
+        Ok(AccountUpdate {
+            changed,
+            password_changed: password.is_some(),
+            cache_reset,
+            warnings,
+        })
+    }
+
     /// Remove an account from MailPilot (configuration, local data, stored secrets). The mail
-    /// at the provider is not touched. Only for a human at a trusted interface; used by the
-    /// app to undo an account it just added (e.g. after a typo in the password).
-    pub async fn remove_account(&self, id: &AccountId, iface: Interface) -> Result<()> {
+    /// at the provider is not touched. Only for a human at a trusted interface. For Gmail the
+    /// access at Google is revoked as well (best effort; the result says whether it worked).
+    pub async fn remove_account(&self, id: &AccountId, iface: Interface) -> Result<AccountRemoved> {
         use crate::credentials::SecretKind;
         if !iface.may_approve() {
             return Err(MailPilotError::policy(
@@ -2031,6 +2392,16 @@ impl MailService {
             ));
         }
         let _guard = self.account_lock.lock().await;
+        // Read the Gmail token first: the keyring may wait for an unlock prompt, and the
+        // configuration must be read right before it is saved (changes made meanwhile stay).
+        let refresh = crate::credentials::get_blocking(
+            self.credentials.clone(),
+            id.clone(),
+            SecretKind::GmailRefreshToken,
+        )
+        .await
+        .ok()
+        .flatten();
         let mut cfg = Config::load(&self.paths.config_file)?;
         if cfg.accounts.remove(id.as_str()).is_none() {
             return Err(MailPilotError::not_found(format!(
@@ -2038,7 +2409,33 @@ impl MailService {
             )));
         }
         self.save_config(cfg, iface).await?;
-        self.forget_account(id, iface)?;
+        // From here on the account is gone: every further step is best effort and reported.
+        let mut removed = AccountRemoved::default();
+        self.providers.lock().await.remove(id);
+        if let Err(e) = self.forget_account(id, iface) {
+            tracing::error!("lokale gegevens wissen mislukt: {}", e.message);
+            self.audit(
+                "account.removed",
+                None,
+                Some(id),
+                iface,
+                AuditOutcome::Failed,
+                Some(e.kind.code()),
+                None,
+            );
+            removed.warnings.push(
+                "De lokale kopie, concepten en voorstellen van dit account konden niet worden \
+                 gewist; ze worden niet meer getoond of uitgevoerd zolang het account ontbreekt."
+                    .to_owned(),
+            );
+        }
+        if let Some(rt) = refresh {
+            let revoked = match mailpilot_gmail::api::http_client(Duration::from_secs(15)) {
+                Ok(http) => mailpilot_gmail::oauth::revoke(&http, &rt).await.is_ok(),
+                Err(_) => false,
+            };
+            removed.google_revoked = Some(revoked);
+        }
         let creds = self.credentials.clone();
         let cid = id.clone();
         let failed = tokio::task::spawn_blocking(move || {
@@ -2054,12 +2451,13 @@ impl MailService {
         .await
         .unwrap_or(1);
         if failed > 0 {
-            return Err(MailPilotError::credential_store(
-                "Het account is verwijderd, maar niet alle opgeslagen wachtwoorden konden worden \
-                 verwijderd.",
-            ));
+            removed.warnings.push(
+                "Niet alle opgeslagen wachtwoorden konden worden verwijderd. Verwijder ze zo nodig \
+                 in Windows Referentiebeheer of de sleutelbos (naam begint met MailPilot)."
+                    .to_owned(),
+            );
         }
-        Ok(())
+        Ok(removed)
     }
 
     /// Check connectivity of one account (no side effects).

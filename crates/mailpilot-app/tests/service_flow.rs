@@ -1075,3 +1075,330 @@ async fn adding_and_removing_accounts_is_robust() {
     assert_eq!(after, "dit is [geen geldige toml", "file left as it was");
     let _ = pw.expose_secret();
 }
+
+/// Editing an account (desktop app): humans at a trusted interface only; the id never
+/// changes; what the form does not show (pinned CA, folder names, per-account privacy) is
+/// kept; a new mailbox empties the cache; the password is only replaced when one is given.
+#[tokio::test]
+async fn editing_an_account_is_for_humans_and_keeps_what_the_form_does_not_show() {
+    use mailpilot_app::credentials::SecretKind;
+    use secrecy::{ExposeSecret, SecretString};
+    let dir = tempfile::tempdir().unwrap_or_else(|e| panic!("{e}"));
+    let (svc, _state) = testkit::service(cfg(SecurityMode::Draft), dir.path());
+    let pw = SecretString::from("eerste-wachtwoord".to_owned());
+    let werk = ok(svc
+        .add_imap_account(new_account("werk"), &pw, Interface::Gui)
+        .await);
+    // Settings only a config file can hold.
+    let path = dir.path().join("config.toml");
+    let mut on_disk = svc.config();
+    {
+        let acc = on_disk
+            .accounts
+            .get_mut("werk")
+            .unwrap_or_else(|| panic!("werk"));
+        acc.privacy_profile = Some(PrivacyProfile::MetadataOnly);
+        acc.folders.sent = Some("Verzonden items".into());
+        if let Some(i) = acc.imap.as_mut() {
+            i.ca_file = Some("ca.pem".into());
+        }
+    }
+    ok(on_disk.save(&path));
+
+    // Details: humans only, never a password.
+    for iface in [
+        Interface::Mcp,
+        Interface::Cli,
+        Interface::Automation,
+        Interface::GuiUntrusted,
+    ] {
+        assert!(svc.account_details(&werk, iface).is_err(), "{iface:?}");
+    }
+    let d = ok(svc.account_details(&werk, Interface::Gui));
+    assert_eq!(d.email, "erik@werk.example");
+    assert!(d.has_password && !d.has_smtp_password);
+    assert!(d.imap.as_ref().is_some_and(|i| i.pinned_ca));
+    let shown = serde_json::to_string(&d).unwrap_or_default();
+    assert!(!shown.contains("eerste-wachtwoord"));
+
+    // Not for agents or limited interfaces.
+    let mut edit = new_account("werk");
+    edit.sender_name = "Erik van Werk".into();
+    for iface in [
+        Interface::Mcp,
+        Interface::Cli,
+        Interface::Automation,
+        Interface::GuiUntrusted,
+    ] {
+        assert!(
+            svc.update_account(&werk, edit.clone(), None, iface)
+                .await
+                .is_err(),
+            "{iface:?} may not edit"
+        );
+    }
+    // The id cannot change; an unknown account is reported.
+    let mut other_id = edit.clone();
+    other_id.id = "ander".into();
+    assert!(
+        svc.update_account(&werk, other_id, None, Interface::Gui)
+            .await
+            .is_err()
+    );
+    let ghost = ok(AccountId::new("bestaat-niet"));
+    let mut ghost_edit = edit.clone();
+    ghost_edit.id = "bestaat-niet".into();
+    assert!(
+        svc.update_account(&ghost, ghost_edit, None, Interface::Gui)
+            .await
+            .is_err()
+    );
+
+    // A name change: only that changes, the rest is kept, the cache stays.
+    let r = ok(svc
+        .update_account(&werk, edit.clone(), None, Interface::Gui)
+        .await);
+    assert_eq!(r.changed, vec!["naam"]);
+    assert!(!r.password_changed && !r.cache_reset);
+    let acc = ok(svc.config().account(&werk).cloned());
+    assert_eq!(acc.sender_name.as_deref(), Some("Erik van Werk"));
+    assert_eq!(
+        acc.privacy_profile,
+        Some(PrivacyProfile::MetadataOnly),
+        "kept"
+    );
+    assert_eq!(acc.folders.sent.as_deref(), Some("Verzonden items"), "kept");
+    assert_eq!(
+        acc.imap.as_ref().and_then(|i| i.ca_file.as_deref()),
+        Some("ca.pem"),
+        "pinned CA kept while the host stays"
+    );
+    assert_eq!(
+        ok(svc.credentials().get(&werk, SecretKind::ImapPassword))
+            .map(|s| s.expose_secret().to_owned())
+            .as_deref(),
+        Some("eerste-wachtwoord"),
+        "no password given = keep it"
+    );
+    // Saving the same again changes nothing.
+    let r = ok(svc
+        .update_account(&werk, edit.clone(), None, Interface::Gui)
+        .await);
+    assert!(r.changed.is_empty() && !r.password_changed);
+    // An empty password also means "keep".
+    let empty = SecretString::from(String::new());
+    let r = ok(svc
+        .update_account(&werk, edit.clone(), Some(&empty), Interface::Gui)
+        .await);
+    assert!(!r.password_changed);
+
+    // A new password only.
+    let pw2 = SecretString::from("tweede-wachtwoord".to_owned());
+    let r = ok(svc
+        .update_account(&werk, edit.clone(), Some(&pw2), Interface::Gui)
+        .await);
+    assert!(r.password_changed && r.changed.is_empty());
+    assert_eq!(
+        ok(svc.credentials().get(&werk, SecretKind::ImapPassword))
+            .map(|s| s.expose_secret().to_owned())
+            .as_deref(),
+        Some("tweede-wachtwoord")
+    );
+    let toml = std::fs::read_to_string(&path).unwrap_or_default();
+    assert!(!toml.contains("tweede-wachtwoord"), "never in the config");
+
+    // An invalid change is refused before anything is stored, the password included.
+    let mut bad = edit.clone();
+    bad.imap_port = 0;
+    let pw3 = SecretString::from("derde-wachtwoord".to_owned());
+    assert!(
+        svc.update_account(&werk, bad, Some(&pw3), Interface::Gui)
+            .await
+            .is_err()
+    );
+    assert_eq!(
+        ok(svc.credentials().get(&werk, SecretKind::ImapPassword))
+            .map(|s| s.expose_secret().to_owned())
+            .as_deref(),
+        Some("tweede-wachtwoord"),
+        "refused change leaves the password alone"
+    );
+    let mut bad = edit.clone();
+    bad.email = "geen adres".into();
+    assert!(
+        svc.update_account(&werk, bad, None, Interface::Gui)
+            .await
+            .is_err()
+    );
+    let mut bad = edit.clone();
+    bad.signature = "x\u{7}".into();
+    assert!(
+        svc.update_account(&werk, bad, None, Interface::Gui)
+            .await
+            .is_err()
+    );
+
+    // Another IMAP server: the pinned CA no longer applies and the cache is emptied.
+    let mut moved = edit.clone();
+    moved.imap_host = "imap.nieuw.example".into();
+    let r = ok(svc.update_account(&werk, moved, None, Interface::Gui).await);
+    assert!(r.changed.contains(&"IMAP-server"));
+    assert!(r.cache_reset);
+    let acc = ok(svc.config().account(&werk).cloned());
+    assert_eq!(acc.imap.as_ref().and_then(|i| i.ca_file.as_deref()), None);
+    assert_eq!(
+        acc.smtp.as_ref().map(|s| s.host.as_str()),
+        Some("imap.nieuw.example"),
+        "empty SMTP server follows the IMAP server"
+    );
+}
+
+/// A new address or server empties the message cache of that account only; a proposal made
+/// with the old address is refused at execution instead of going out with a mixed sender.
+#[tokio::test]
+async fn a_new_mailbox_empties_the_cache_and_old_proposals_cannot_send() {
+    let (svc, state, _dir) = setup(SecurityMode::Approval);
+    let _ = svc.sync(Some(&prot())).await;
+    assert!(svc.last_sync(&prot()).is_some(), "synced");
+    let draft = ok(svc.create_draft(
+        &prot(),
+        DraftInput {
+            to: vec!["klant@example.org".into()],
+            subject: "Offerte".into(),
+            body: "Hierbij.".into(),
+            ..Default::default()
+        },
+        Interface::Tui,
+    ));
+    let view = ok(svc.prepare_send(&draft.id, None, Interface::Tui));
+    let action_id = ok(Uuid::parse_str(&view.action_id)
+        .map_err(|e| mailpilot_core::MailPilotError::internal(e.to_string())));
+    let hash = ok(svc.action(&action_id)).content_hash;
+
+    let details = ok(svc.account_details(&prot(), Interface::Tui));
+    let edit = mailpilot_app::service::NewImapAccount {
+        id: "prot".into(),
+        email: "nieuw@example.test".into(),
+        display_name: details.display_name,
+        sender_name: details.sender_name,
+        imap_host: "mail.example.test".into(),
+        imap_port: 993,
+        imap_security: mailpilot_app::config::TlsMode::Tls,
+        smtp_host: "mail.example.test".into(),
+        smtp_port: 465,
+        smtp_security: mailpilot_app::config::TlsMode::Tls,
+        username: "erik@example.test".into(),
+        signature: details.signature,
+    };
+    let r = ok(svc
+        .update_account(&prot(), edit, None, Interface::Tui)
+        .await);
+    assert_eq!(r.changed, vec!["e-mailadres"]);
+    assert!(r.cache_reset);
+    assert!(svc.last_sync(&prot()).is_none(), "cache emptied");
+
+    let rep = svc
+        .approve_and_execute(&action_id, &hash, Interface::Tui)
+        .await;
+    let sent = state.lock().unwrap_or_else(|e| panic!("{e}")).sent.len();
+    assert!(
+        rep.is_err() || rep.as_ref().is_ok_and(|r| r.status != "succeeded"),
+        "never sent with the old sender after the address changed"
+    );
+    assert_eq!(sent, 0, "nothing reached the sender");
+}
+
+/// Removing an account (desktop app and CLI share this): humans only; configuration, cache,
+/// drafts and secrets go; other accounts stay.
+#[tokio::test]
+async fn removing_an_account_leaves_other_accounts_alone() {
+    use mailpilot_app::credentials::SecretKind;
+    use secrecy::SecretString;
+    let dir = tempfile::tempdir().unwrap_or_else(|e| panic!("{e}"));
+    let (svc, _state) = testkit::service(cfg(SecurityMode::Draft), dir.path());
+    let pw = SecretString::from("wachtwoord-werk".to_owned());
+    let werk = ok(svc
+        .add_imap_account(new_account("werk"), &pw, Interface::Gui)
+        .await);
+    ok(svc.credentials().set(
+        &werk,
+        SecretKind::SmtpPassword,
+        &SecretString::from("smtp-werk".to_owned()),
+    ));
+    for iface in [
+        Interface::Mcp,
+        Interface::Cli,
+        Interface::Automation,
+        Interface::GuiUntrusted,
+    ] {
+        assert!(svc.remove_account(&werk, iface).await.is_err(), "{iface:?}");
+    }
+    assert!(svc.config().accounts.contains_key("werk"));
+    let r = ok(svc.remove_account(&werk, Interface::Gui).await);
+    assert_eq!(r.google_revoked, None, "IMAP: nothing to revoke at Google");
+    assert!(!svc.config().accounts.contains_key("werk"));
+    assert!(
+        svc.config().accounts.contains_key("prot"),
+        "other account kept"
+    );
+    for k in [SecretKind::ImapPassword, SecretKind::SmtpPassword] {
+        assert!(
+            ok(svc.credentials().get(&werk, k)).is_none(),
+            "{k:?} removed"
+        );
+    }
+    assert!(svc.account_details(&werk, Interface::Gui).is_err());
+    // Removing twice is reported, not silently accepted.
+    assert!(svc.remove_account(&werk, Interface::Gui).await.is_err());
+}
+
+/// Review of "account bewerken": a hand-written config is respected. A separate SMTP username
+/// stays, a host written with capitals keeps its pinned CA and is not reported as changed, and
+/// a setting changed meanwhile elsewhere is not overwritten.
+#[tokio::test]
+async fn editing_respects_a_hand_written_configuration() {
+    use secrecy::SecretString;
+    let dir = tempfile::tempdir().unwrap_or_else(|e| panic!("{e}"));
+    let (svc, _state) = testkit::service(cfg(SecurityMode::Draft), dir.path());
+    let pw = SecretString::from("wachtwoord".to_owned());
+    let werk = ok(svc
+        .add_imap_account(new_account("werk"), &pw, Interface::Gui)
+        .await);
+    let path = dir.path().join("config.toml");
+    let mut on_disk = svc.config();
+    {
+        let acc = on_disk
+            .accounts
+            .get_mut("werk")
+            .unwrap_or_else(|| panic!("werk"));
+        if let Some(i) = acc.imap.as_mut() {
+            i.host = "Mail.Werk.Example".into();
+            i.ca_file = Some("ca.pem".into());
+        }
+        if let Some(s) = acc.smtp.as_mut() {
+            s.username = "smtp-gebruiker".into();
+        }
+    }
+    // Changed "in a terminal" after the service loaded its configuration.
+    on_disk.sync.timeout_seconds = 66;
+    ok(on_disk.save(&path));
+
+    let mut edit = new_account("werk");
+    edit.signature = "Groet,\nErik".into();
+    let r = ok(svc.update_account(&werk, edit, None, Interface::Gui).await);
+    assert_eq!(r.changed, vec!["handtekening"], "nothing else reported");
+    assert!(!r.cache_reset, "same mailbox");
+    let c = svc.config();
+    let acc = ok(c.account(&werk).cloned());
+    assert_eq!(
+        acc.smtp.as_ref().map(|s| s.username.as_str()),
+        Some("smtp-gebruiker"),
+        "separate SMTP username kept"
+    );
+    assert_eq!(
+        acc.imap.as_ref().and_then(|i| i.ca_file.as_deref()),
+        Some("ca.pem"),
+        "same host in other capitals keeps the pinned CA"
+    );
+    assert_eq!(c.sync.timeout_seconds, 66, "change made elsewhere kept");
+}

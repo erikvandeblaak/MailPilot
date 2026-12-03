@@ -115,6 +115,7 @@ fn main() -> ExitCode {
             approval_executing: std::sync::atomic::AtomicBool::new(false),
             lockout: std::sync::Mutex::new(approve::Lockout::default()),
             account_added: std::sync::Mutex::new(None),
+            account_target: std::sync::Mutex::new(None),
             open_links: std::sync::Mutex::new(None),
             webview_dir: webview_dir.clone(),
             selftest_ui,
@@ -150,7 +151,11 @@ fn main() -> ExitCode {
                 accounts::account_add,
                 accounts::account_test,
                 accounts::account_undo,
+                accounts::account_window_mode,
+                accounts::account_update,
+                accounts::account_remove,
                 commands::approval_probe,
+                commands::close_self,
                 commands::selftest_report
             ]);
             // Every IPC call must come from the app's own page, never from a `mailview`

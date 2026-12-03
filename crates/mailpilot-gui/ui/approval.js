@@ -5,6 +5,8 @@
 (() => {
   const { invoke } = window.__TAURI__.core;
   const $ = (id) => document.getElementById(id);
+  // WebView2 ignores window.close() here; Rust closes the calling window.
+  const closeSelf = () => invoke('close_self').catch(() => {});
   const fullFmt = new Intl.DateTimeFormat('nl-NL', { dateStyle: 'full', timeStyle: 'short' });
   let done = false;
   let busy = false; // an approval is being executed: never claim otherwise
@@ -60,7 +62,7 @@
       const ok = r.status === 'succeeded';
       finish(`${r.status_label}. ${r.detail}`, ok ? 'ok' : 'error');
       // Only a clear success closes by itself; anything else stays readable.
-      if (ok) setTimeout(() => window.close(), 4000);
+      if (ok) setTimeout(() => closeSelf(), 4000);
     } catch (err) {
       const text = String(err);
       msg(text, 'error');
@@ -74,10 +76,10 @@
   });
   $('btn-reject').addEventListener('click', async () => {
     if (done) return;
-    try { await invoke('reject'); finish('Afgewezen. Er wordt niets uitgevoerd.', 'ok'); setTimeout(() => window.close(), 2500); }
+    try { await invoke('reject'); finish('Afgewezen. Er wordt niets uitgevoerd.', 'ok'); setTimeout(() => closeSelf(), 2500); }
     catch (err) { msg(String(err), 'error'); }
   });
-  $('btn-close').addEventListener('click', () => window.close());
+  $('btn-close').addEventListener('click', () => closeSelf());
 
   // No reload, print or context menu; Esc does nothing (no accidental decisions).
   document.addEventListener('keydown', (e) => {

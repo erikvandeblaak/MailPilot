@@ -120,6 +120,12 @@ fn approval_commands_only_in_the_approval_window() {
                     "{name}: {p} outside the approval window"
                 );
             }
+            if p == "allow-close-self" {
+                assert!(
+                    windows.iter().all(|w| *w == "account" || *w == "approval"),
+                    "{name}: only the account and approval windows close themselves"
+                );
+            }
             if p.starts_with("allow-account-") {
                 assert_eq!(
                     windows,

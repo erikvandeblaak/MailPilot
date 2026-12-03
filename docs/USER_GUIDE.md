@@ -106,6 +106,16 @@ zijn `[WAARSCHUWING]`, `[FOUT]` en `[NIET GETEST]`.
 De opdrachten `accounts password` zijn voor IMAP/SMTP-accounts; een Gmail-account heeft geen
 wachtwoord in MailPilot.
 
+**In de app** kunt u een account ook bewerken of verwijderen: klik op het tandwiel ⚙ naast het
+account. Het e-mailadres, de servers, de gebruikersnaam, het wachtwoord, uw naam, de weergavenaam en
+de handtekening zijn aan te passen; de account-id niet. Een leeg wachtwoordveld houdt het huidige
+wachtwoord. Wijzigt u het adres of de ontvangstserver, dan waarschuwt de app eerst: de lokale kopie
+van dat account wordt geleegd en opnieuw opgehaald, en verzendvoorstellen die nog met het oude adres
+klaarstaan, worden bij goedkeuren geweigerd. Bij een Gmail-account zijn alleen uw naam, de
+weergavenaam en de handtekening aan te passen. Instellingen die alleen in `config.toml` staan
+(`ca_file`, mapnamen, een privacyprofiel per account) blijven behouden; `ca_file` alleen zolang de
+server hetzelfde blijft. Verwijderen in de app doet hetzelfde als `mailpilot accounts remove`.
+
 #### Alleen uw eigen CA vertrouwen: `ca_file`
 
 Standaard controleert MailPilot het certificaat van de mailserver tegen de certificaatopslag van uw

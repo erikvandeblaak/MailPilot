@@ -235,7 +235,11 @@ pub fn evaluate(trusted: bool) -> (bool, Value) {
     ];
     let approval = |what: &str| crate::selftest::reports_of(crate::APPROVAL_WINDOW, what);
     let added = crate::selftest::reports_of(crate::ACCOUNT_WINDOW, "account-added");
-    let (account_saved, password_in_store_only) = account_state();
+    let (account_saved, password_in_store_only) = ACCOUNT_SNAPSHOT
+        .get()
+        .copied()
+        .unwrap_or_else(account_state);
+    let account_window = |what: &str| crate::selftest::reports_of(crate::ACCOUNT_WINDOW, what);
     let direct = r("ui-direct-propose");
     let opened = opened_links();
     let forged = r("ui-link-forged");
@@ -375,6 +379,42 @@ pub fn evaluate(trusted: bool) -> (bool, Value) {
                 r("ui-accounts-after"),
             ),
             (
+                "ui_account_gear_shown",
+                r("ui-gears").parse::<u32>().unwrap_or(0) >= 2,
+                r("ui-gears"),
+            ),
+            (
+                "ui_account_edit_window_opens",
+                r("ui-account-edit-window") == "opened",
+                r("ui-account-edit-window"),
+            ),
+            (
+                "ui_account_edited_through_the_window",
+                account_window("account-updated")
+                    .first()
+                    .map(String::as_str)
+                    == Some("werk naam"),
+                format!("{:?}", account_window("account-updated")),
+            ),
+            (
+                "ui_account_removed_through_the_window",
+                account_window("account-removed")
+                    .first()
+                    .map(String::as_str)
+                    == Some("werk")
+                    && account_gone(),
+                format!(
+                    "{:?} gone={}",
+                    account_window("account-removed"),
+                    account_gone()
+                ),
+            ),
+            (
+                "ui_removed_account_disappears_from_main_window",
+                !r("ui-accounts-removed").is_empty() && !r("ui-accounts-removed").contains("Werk"),
+                r("ui-accounts-removed"),
+            ),
+            (
                 "ui_hidden_bcc_shown_with_warning",
                 r("ui-bcc-value") == "verborgen@andere-partij.example"
                     && r("ui-bcc-warning") == "yes",
@@ -422,6 +462,13 @@ pub fn evaluate(trusted: bool) -> (bool, Value) {
                     && r("ui-account-window").contains("beperkte modus")
                     && added.is_empty(),
                 r("ui-account-window"),
+            ),
+            (
+                "ui_limited_no_account_gear_and_edit_refused",
+                r("ui-gears") == "0"
+                    && r("ui-account-edit-window").starts_with("refused")
+                    && r("ui-account-edit-window").contains("beperkte modus"),
+                format!("{} | {}", r("ui-gears"), r("ui-account-edit-window")),
             ),
             (
                 "ui_limited_queue_unchanged",
@@ -479,6 +526,31 @@ fn server_as_expected(trusted: bool) -> bool {
     })
 }
 
+static ACCOUNT_SNAPSHOT: OnceLock<(bool, bool)> = OnceLock::new();
+
+/// Called when the main window reports the accounts after adding: the account is edited and
+/// removed later in the test, so its state right after adding is kept here.
+pub fn snapshot_account_state() {
+    let _ = ACCOUNT_SNAPSHOT.set(account_state());
+}
+
+/// Is the fictitious account gone again: not in the configuration, no password stored?
+fn account_gone() -> bool {
+    use mailpilot_app::credentials::SecretKind;
+    let Some(svc) = SVC.get() else {
+        return false;
+    };
+    let Ok(id) = mailpilot_core::ids::AccountId::new("werk") else {
+        return false;
+    };
+    !svc.config().accounts.contains_key("werk")
+        && matches!(
+            svc.credentials().get(&id, SecretKind::ImapPassword),
+            Ok(None)
+        )
+        && svc.config().accounts.contains_key("prot")
+}
+
 /// Was the fictitious account saved, and is its password in the (test) secure store and
 /// nowhere in the configuration file?
 fn account_state() -> (bool, bool) {
@@ -516,7 +588,7 @@ fn sent_summary() -> String {
 /// Waits for the checks, prints the report and closes the app.
 pub fn finish_later(app: AppHandle, out_dir: PathBuf, trusted: bool) {
     std::thread::spawn(move || {
-        std::thread::sleep(Duration::from_secs(74));
+        std::thread::sleep(Duration::from_secs(90));
         let (ok, report) = evaluate(trusted);
         let text = serde_json::to_string_pretty(&report).unwrap_or_default();
         println!("{text}");

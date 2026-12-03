@@ -30,6 +30,10 @@ pub const COMMANDS: &[&str] = &[
     "account_add",
     "account_test",
     "account_undo",
+    "account_window_mode",
+    "account_update",
+    "account_remove",
     "approval_probe",
+    "close_self",
     "selftest_report",
 ];

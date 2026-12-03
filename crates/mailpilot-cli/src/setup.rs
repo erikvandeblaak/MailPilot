@@ -445,28 +445,17 @@ pub async fn accounts(svc: Arc<MailService>, action: Option<AccountsCmd>, g: Glo
             if !term::confirm("Doorgaan?")? {
                 return Ok(());
             }
-            let mut cfg = svc.config();
-            cfg.accounts.remove(id.as_str());
-            svc.save_config(cfg, Interface::CliInteractive).await?;
-            svc.forget_account(&id, Interface::CliInteractive)?;
-            if let Ok(Some(rt)) = svc.credentials().get(&id, SecretKind::GmailRefreshToken)
-                && let Ok(http) = mailpilot_gmail::api::http_client(Duration::from_secs(15))
-            {
-                match mailpilot_gmail::oauth::revoke(&http, &rt).await {
-                    Ok(()) => println!("{} Toegang bij Google ingetrokken.", st.ok("✓")),
-                    Err(e) => println!(
-                        "{} Intrekken bij Google mislukt ({}); doe dit zo nodig via myaccount.google.com/permissions.",
-                        st.warn("!"),
-                        e.message
-                    ),
-                }
+            let removed = svc.remove_account(&id, Interface::CliInteractive).await?;
+            match removed.google_revoked {
+                Some(true) => println!("{} Toegang bij Google ingetrokken.", st.ok("✓")),
+                Some(false) => println!(
+                    "{} Intrekken bij Google mislukt; doe dit zo nodig via myaccount.google.com/permissions.",
+                    st.warn("!")
+                ),
+                None => {}
             }
-            for k in [
-                SecretKind::ImapPassword,
-                SecretKind::SmtpPassword,
-                SecretKind::GmailRefreshToken,
-            ] {
-                let _ = svc.credentials().delete(&id, k);
+            for w in &removed.warnings {
+                println!("{} {w}", st.warn("!"));
             }
             println!("{} Account verwijderd.", st.ok("✓"));
             Ok(())

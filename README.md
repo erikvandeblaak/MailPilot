@@ -214,6 +214,11 @@ Start **MailPilot** vanuit het Startmenu (Windows) of het menu (Linux Mint).
   wachtwoord en IMAP-server in; poorten en beveiliging staan al goed voor Protagonist. MailPilot slaat
   het account op en test meteen de verbinding, zonder iets te verzenden. Het wachtwoord gaat
   rechtstreeks naar Windows Referentiebeheer (of de Linux-sleutelbos), nooit naar een bestand.
+- **Account bewerken of verwijderen:** ga met de muis over een account en klik op het tandwiel ⚙.
+  Pas naam, handtekening, server of wachtwoord aan (een leeg wachtwoordveld houdt het huidige
+  wachtwoord) en klik *Opslaan*; na een wijziging aan de verbinding test MailPilot die meteen.
+  *Account verwijderen…* vraagt eerst bevestiging en haalt het account alleen uit MailPilot: uw
+  e-mail bij de provider blijft staan.
 - **Goedkeuren:** kies een voorstel in de wachtrij en klik *Bekijken en goedkeuren…*. Er opent een
   apart venster met de volledige inhoud. Typ de code van 4 letters en klik *Goedkeuren*. Voorstellen
   van Claude hebben een paars label **Claude**.

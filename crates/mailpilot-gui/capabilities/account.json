@@ -1,12 +1,16 @@
 {
   "identifier": "account",
-  "description": "Accountvenster: alleen een account toevoegen (wachtwoord gaat rechtstreeks naar Rust en de sleutelbos), geen core-rechten.",
+  "description": "Accountvenster: een account toevoegen, of het account bewerken of verwijderen waarvoor het hoofdvenster het opende (wachtwoord gaat rechtstreeks naar Rust en de sleutelbos), geen core-rechten.",
   "windows": [
     "account"
   ],
   "permissions": [
     "allow-account-add",
     "allow-account-test",
-    "allow-account-undo"
+    "allow-account-undo",
+    "allow-account-window-mode",
+    "allow-account-update",
+    "allow-account-remove",
+    "allow-close-self"
   ]
 }

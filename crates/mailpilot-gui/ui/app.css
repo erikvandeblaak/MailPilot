@@ -138,3 +138,8 @@ h2 { font-size: .8rem; text-transform: uppercase; letter-spacing: .04em; color: 
 
 .btn.link { border: 0; background: none; color: var(--accent); padding: .3rem .85rem; }
 .btn.link:hover { text-decoration: underline; background: none; }
+.acct-extra { display: flex; align-items: center; gap: .3rem; min-width: 0; }
+.acct-extra .count { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 9rem; }
+.btn.gear { border: 0; background: none; padding: 0 .25rem; color: var(--muted); font-size: 1rem; line-height: 1; opacity: 0; }
+.nav-list li:hover .btn.gear, .nav-list li[aria-selected="true"] .btn.gear, .btn.gear:focus-visible { opacity: 1; }
+.btn.gear:hover { color: var(--accent); background: none; }

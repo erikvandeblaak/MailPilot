@@ -952,6 +952,23 @@ impl Store {
             .map_err(db_err)
     }
 
+    /// Drop the message cache and sync cursors of an account (after its server or mailbox
+    /// changed: cached UIDs would point into another mailbox). Drafts, actions and audit
+    /// entries are kept.
+    pub fn reset_message_cache(&mut self, account: &AccountId) -> Result<()> {
+        let tx = self
+            .conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(db_err)?;
+        for sql in [
+            "DELETE FROM messages WHERE account_id = ?1",
+            "DELETE FROM sync_state WHERE account_id = ?1",
+        ] {
+            tx.execute(sql, [account.as_str()]).map_err(db_err)?;
+        }
+        tx.commit().map_err(db_err)
+    }
+
     /// Remove all cached data of an account (on account removal). Audit entries remain.
     pub fn forget_account(&mut self, account: &AccountId) -> Result<()> {
         let tx = self

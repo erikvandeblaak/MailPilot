@@ -5,6 +5,12 @@ body.account h1 { font-size: 1.3rem; margin: 0 0 .3rem; }
 body.account details { margin: .4rem 0; display: grid; gap: .5rem; }
 body.account details[open] > label { margin-top: .5rem; }
 body.account summary { cursor: pointer; color: var(--accent); }
+body.account input[readonly] { opacity: .7; }
 #result p { margin: .3rem 0; }
 #result .ok { color: var(--accent); font-weight: 600; }
 #result .error { color: var(--high-fg); font-weight: 600; }
+#notes { margin: .4rem 0 0; }
+.danger-zone { margin-top: 2rem; padding: .8rem 1rem; border: 1px solid var(--high-fg); border-radius: 8px; }
+.danger-zone h2 { margin: 0 0 .3rem; color: var(--high-fg); }
+.btn.danger-solid { background: var(--high-fg); color: var(--pane); border-color: var(--high-fg); font-weight: 600; }
+body.account textarea { min-height: 5rem; }

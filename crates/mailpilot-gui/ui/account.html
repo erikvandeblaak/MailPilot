@@ -3,39 +3,57 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>MailPilot – account toevoegen</title>
+  <title>MailPilot – account</title>
   <link rel="stylesheet" href="app.css">
   <link rel="stylesheet" href="account.css">
 </head>
 <body class="account">
   <main>
-    <h1>Account toevoegen</h1>
-    <p class="muted small">Voor Protagonist en andere IMAP/SMTP-providers. Uw wachtwoord gaat
+    <h1 id="title">Account toevoegen</h1>
+    <p id="intro" class="muted small">Voor Protagonist en andere IMAP/SMTP-providers. Uw wachtwoord gaat
       rechtstreeks naar de beveiligde opslag van Windows (Referentiebeheer) of Linux (sleutelbos);
       MailPilot slaat het nooit in een bestand op.</p>
-    <form id="form" class="compose" autocomplete="off">
+    <form id="form" class="compose" autocomplete="off" hidden>
       <label><span>E-mailadres</span><input id="email" type="email" required autocomplete="off" spellcheck="false"></label>
-      <label><span>Wachtwoord</span><input id="password" type="password" required autocomplete="new-password"></label>
-      <label><span>IMAP-server</span><input id="imap-host" type="text" required spellcheck="false" placeholder="bijv. uit het klantenpaneel"></label>
+      <label id="pw-row"><span id="pw-label">Wachtwoord</span><input id="password" type="password" autocomplete="new-password"></label>
+      <label class="server"><span>IMAP-server</span><input id="imap-host" type="text" spellcheck="false" placeholder="bijv. uit het klantenpaneel"></label>
       <label><span>Uw naam</span><input id="sender-name" type="text" placeholder="zoals ontvangers die zien"></label>
       <details id="more">
         <summary>Meer instellingen (meestal niet nodig)</summary>
-        <label><span>Account-id</span><input id="id" type="text" value="protagonist" spellcheck="false"></label>
+        <label id="id-row"><span>Account-id</span><input id="id" type="text" value="protagonist" spellcheck="false"></label>
         <label><span>Weergavenaam</span><input id="display-name" type="text" value="Protagonist"></label>
-        <label><span>IMAP-poort</span><input id="imap-port" type="number" value="993" min="1" max="65535"></label>
-        <label><span>IMAP-beveiliging</span><select id="imap-security"><option value="tls">SSL/TLS</option><option value="starttls">STARTTLS</option></select></label>
-        <label><span>SMTP-server</span><input id="smtp-host" type="text" spellcheck="false" placeholder="leeg = zelfde als IMAP"></label>
-        <label><span>SMTP-poort</span><input id="smtp-port" type="number" value="587" min="1" max="65535"></label>
-        <label><span>SMTP-beveiliging</span><select id="smtp-security"><option value="starttls">STARTTLS</option><option value="tls">SSL/TLS</option></select></label>
-        <label><span>Gebruikersnaam</span><input id="username" type="text" spellcheck="false" placeholder="leeg = e-mailadres"></label>
+        <label class="server"><span>IMAP-poort</span><input id="imap-port" type="number" value="993" min="1" max="65535"></label>
+        <label class="server"><span>IMAP-beveiliging</span><select id="imap-security"><option value="tls">SSL/TLS</option><option value="starttls">STARTTLS</option></select></label>
+        <label class="server"><span>SMTP-server</span><input id="smtp-host" type="text" spellcheck="false" placeholder="leeg = zelfde als IMAP"></label>
+        <label class="server"><span>SMTP-poort</span><input id="smtp-port" type="number" value="587" min="1" max="65535"></label>
+        <label class="server"><span>SMTP-beveiliging</span><select id="smtp-security"><option value="starttls">STARTTLS</option><option value="tls">SSL/TLS</option></select></label>
+        <label class="server"><span>Gebruikersnaam</span><input id="username" type="text" spellcheck="false" placeholder="leeg = e-mailadres"></label>
         <label><span>Handtekening</span><textarea id="signature" rows="3" placeholder="leeg = geen"></textarea></label>
       </details>
+      <p id="notes" class="muted small" hidden></p>
       <div class="actions">
         <button id="btn-add" class="btn primary" type="submit">Toevoegen en testen</button>
+        <button id="btn-test" class="btn" type="button" hidden>Verbinding testen</button>
         <button id="btn-close" class="btn" type="button">Sluiten</button>
       </div>
     </form>
     <div id="result" role="status" aria-live="polite"></div>
+    <section id="danger" class="danger-zone" hidden aria-labelledby="danger-title">
+      <h2 id="danger-title">Account verwijderen</h2>
+      <p class="small">Haalt dit account uit MailPilot: instellingen, lokale kopieën, concepten,
+        openstaande voorstellen en het opgeslagen wachtwoord. Uw e-mail bij de provider blijft
+        staan; u kunt het account later gewoon opnieuw toevoegen.</p>
+      <div class="actions">
+        <button id="btn-remove" class="btn danger" type="button">Account verwijderen…</button>
+      </div>
+      <div id="confirm-remove" hidden>
+        <p class="small"><strong id="confirm-text"></strong></p>
+        <div class="actions">
+          <button id="btn-remove-yes" class="btn danger-solid" type="button">Ja, verwijderen</button>
+          <button id="btn-remove-no" class="btn" type="button">Annuleren</button>
+        </div>
+      </div>
+    </section>
   </main>
   <script src="account.js"></script>
 </body>

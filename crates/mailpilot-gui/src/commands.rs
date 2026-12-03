@@ -39,6 +39,9 @@ pub struct AppState {
     pub webview_dir: std::path::PathBuf,
     /// The account added in the account window (the only one it may test or undo).
     pub account_added: std::sync::Mutex<Option<mailpilot_core::ids::AccountId>>,
+    /// The account the account window was opened to edit (`None` = adding). Set only by the
+    /// main window; the account window can never choose another account.
+    pub account_target: std::sync::Mutex<Option<mailpilot_core::ids::AccountId>>,
     /// The links of the message that is open in the main window (`links.rs`).
     pub open_links: crate::links::OpenLinks,
     /// UI self-test mode (feature `selftest` only).
@@ -136,10 +139,41 @@ fn visible_accounts(svc: &MailService, iface: Interface) -> Vec<AccountInfo> {
         .collect()
 }
 
+/// An account as the main window lists it.
+#[derive(Serialize)]
+pub struct AccountItem {
+    #[serde(flatten)]
+    pub info: AccountInfo,
+    /// Changes whenever the account's mailbox (address, IMAP server, port, security or
+    /// username) changes, so the window knows its folders and messages are stale. Only a
+    /// number: no server name or username reaches the page this way.
+    pub mailbox_rev: String,
+}
+
+fn mailbox_rev(svc: &MailService, id: &AccountId) -> String {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    if let Ok(a) = svc.config().account(id) {
+        a.email.to_ascii_lowercase().hash(&mut h);
+        if let Some(i) = &a.imap {
+            (i.host.to_ascii_lowercase(), i.port, &i.username).hash(&mut h);
+            format!("{:?}", i.security).hash(&mut h);
+        }
+    }
+    format!("{:016x}", h.finish())
+}
+
 /// Accounts this interface may see (Local Only accounts are hidden in limited mode).
 #[tauri::command]
-pub fn accounts(state: State<'_, AppState>) -> Result<Vec<AccountInfo>, String> {
-    Ok(visible_accounts(state.svc()?, state.iface))
+pub fn accounts(state: State<'_, AppState>) -> Result<Vec<AccountItem>, String> {
+    let svc = state.svc()?;
+    Ok(visible_accounts(svc, state.iface)
+        .into_iter()
+        .map(|info| AccountItem {
+            mailbox_rev: mailbox_rev(svc, &info.id),
+            info,
+        })
+        .collect())
 }
 
 #[tauri::command]
@@ -306,12 +340,30 @@ pub fn approval_probe(window: WebviewWindow) -> Result<&'static str, String> {
     Ok("ok")
 }
 
+/// Account or approval window: close the calling window (only that one: the window is the
+/// caller, never a parameter). WebView2 ignores `window.close()` for windows that a script
+/// did not open, so the page's "Sluiten" needs this.
+#[tauri::command]
+pub fn close_self(window: WebviewWindow) -> Result<(), String> {
+    let label = window.label();
+    if label != crate::ACCOUNT_WINDOW && label != crate::APPROVAL_WINDOW {
+        return Err("Dit venster kan zichzelf niet sluiten.".into());
+    }
+    window
+        .close()
+        .map_err(|e| format!("Het venster kon niet sluiten: {e}"))
+}
+
 /// Self-test measurements from the webview (feature `selftest` only).
 #[tauri::command]
 pub fn selftest_report(window: WebviewWindow, what: String, detail: String) -> Result<(), String> {
     #[cfg(feature = "selftest")]
     {
         crate::selftest::record_report(window.label(), &what, &detail);
+        if what == "ui-accounts-after" {
+            // The account is removed again later in the test: remember its state now.
+            crate::selftest_ui::snapshot_account_state();
+        }
         Ok(())
     }
     #[cfg(not(feature = "selftest"))]

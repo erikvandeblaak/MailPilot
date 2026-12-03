@@ -565,6 +565,27 @@ fn metadata_cache_and_followups() {
 }
 
 #[test]
+fn reset_message_cache_keeps_drafts_and_actions() {
+    let mut s = ok(Store::open_in_memory());
+    let a = send_action(&mut s);
+    ok(s.save_draft(None, &draft("prot"), t(0)));
+    ok(s.set_sync_cursor(&acct("prot"), "INBOX", "c1", t(0)));
+    ok(s.set_sync_cursor(&acct("ander"), "INBOX", "c2", t(0)));
+    ok(s.reset_message_cache(&acct("prot")));
+    assert_eq!(ok(s.sync_cursor(&acct("prot"), "INBOX")), None);
+    assert_eq!(
+        ok(s.sync_cursor(&acct("ander"), "INBOX")).as_deref(),
+        Some("c2"),
+        "other accounts untouched"
+    );
+    assert_eq!(
+        ok(s.get_action(&a.id)).map(|a| a.status),
+        Some(ActionStatus::AwaitingApproval)
+    );
+    assert_eq!(ok(s.list_drafts(None, 10)).len(), 1);
+}
+
+#[test]
 fn forget_account_cancels_pending() {
     let mut s = ok(Store::open_in_memory());
     let a = send_action(&mut s);

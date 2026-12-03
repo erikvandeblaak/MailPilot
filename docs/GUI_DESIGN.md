@@ -724,6 +724,78 @@ Windows en geslaagd op Linux, 278 tests groen op beide systemen.
   modus wordt het venster geweigerd. Resultaat: 32/32 vertrouwd en 22/22 beperkt, op Windows en
   Linux.
 
+## 10i. Account bewerken en verwijderen in de app (2026-12-03, op verzoek van de eigenaar)
+
+- Het hoofdvenster toont per account een tandwiel ⚙ (alleen bij een schone start). Dat opent hetzelfde
+  venster `account` in bewerkmodus: `open_account_window` met `account`. Rust onthoudt in
+  `AppState.account_target` welk account dat is. Het accountvenster kan zelf nooit een ander account
+  noemen: `account_update` en `account_remove` hebben geen id-parameter, en `AccountEditForm` heeft
+  geen id-veld.
+- Staat het venster al open voor iets anders (toevoegen of een ander account), dan weigert Rust met
+  "Sluit het eerst"; niets wat de gebruiker typte gaat verloren. Gaat het venster dicht, dan vervallen
+  `account_target` en `account_added`.
+- `MailService::account_details` (alleen `may_approve`) geeft de instellingen zonder wachtwoord, met
+  alleen of er een wachtwoord en een apart SMTP-wachtwoord is opgeslagen.
+- `MailService::update_account` (alleen `may_approve`, onder hetzelfde slot als toevoegen):
+  - leest `config.toml` vlak voor de wijziging opnieuw van schijf, en weigert een onleesbaar bestand;
+  - de id verandert nooit. Lege velden volgen dezelfde standaarden als bij toevoegen;
+  - behouden blijven: `folders`, `privacy_profile`, `enabled`, de Gmail-velden, en `ca_file` zolang
+    de host van die server hetzelfde blijft (een vastgepinde CA hoort bij één server);
+  - Gmail: alleen weergavenaam, naam en handtekening. Een ander adres of een wachtwoord wordt
+    geweigerd;
+  - een leeg wachtwoord betekent "ongewijzigd". Een nieuw wachtwoord gaat eerst naar de sleutelbos;
+    mislukt daarna het opslaan van de configuratie, dan wordt het oude teruggezet (audit
+    `credential.rollback`). Een ongeldige wijziging wordt geweigerd vóórdat er iets is opgeslagen
+    (test);
+  - verandert de mailbox (adres, IMAP-server, poort, beveiliging of gebruikersnaam), dan leegt
+    `Store::reset_message_cache` de berichtencache en de synchronisatiestand van dat account, zodat
+    UID's van de oude mailbox nooit als die van de nieuwe worden getoond. Concepten en voorstellen
+    blijven staan. Een verzendvoorstel met het oude adres wordt bij uitvoeren geweigerd ("Afzender
+    komt niet meer overeen met het account"); er gaat niets de deur uit (test);
+  - na elke wijziging worden open providerverbindingen gesloten; audit `account.updated` noemt
+    alleen de namen van de gewijzigde velden, nooit waarden.
+- `MailService::remove_account` doet nu alles wat `mailpilot accounts remove` deed (die roept hem
+  nu aan): configuratie, cache, concepten en open voorstellen weg, Gmail-toegang bij Google
+  intrekken (resultaat wordt getoond), en alle geheimen uit de sleutelbos. Lukt dat laatste niet,
+  dan zegt de foutmelding waar u ze zelf kunt verwijderen.
+- Verwijderen vraagt in het venster een tweede klik met de naam en het adres van het account. De
+  e-mail bij de provider wordt niet aangeraakt.
+- Het hoofdvenster ruimt na een verwijdering of een nieuw adres zelf op: de lijst en de lezer van dat
+  account verdwijnen en de mappen worden opnieuw opgehaald.
+- **Gevonden en opgelost:** WebView2 negeert `window.close()` voor vensters die niet door een script
+  zijn geopend. Daardoor deed *Sluiten* in het accountvenster niets, en sloot het
+  goedkeuringsvenster zich na goedkeuren niet vanzelf. Het nieuwe commando `close_self` sluit alleen
+  het aanroepende venster en is alleen toegestaan voor `account` en `approval` (test op de
+  capabilities).
+- **Na een onafhankelijke review (Fable) aangescherpt:**
+  - de configuratie wordt pas ná de sleutelbosaanroepen (die op een ontgrendelvraag kunnen wachten)
+    opnieuw gelezen en direct opgeslagen. Een instelling die intussen in een terminal is gewijzigd,
+    blijft staan (test). Is het account zelf intussen gewijzigd of verwijderd, dan weigert
+    `update_account` en zet het wachtwoord terug;
+  - een aparte SMTP-gebruikersnaam (alleen via `config.toml` mogelijk) blijft staan, en de app meldt
+    dat (test);
+  - servernamen worden zonder hoofdlettergevoeligheid vergeleken. Een host met hoofdletters houdt
+    zijn `ca_file` en telt niet als gewijzigd (test);
+  - na het opslaan van de configuratie is verwijderen niet meer terug te draaien. De opruimstappen
+    (cache, Google, sleutelbos) zijn daarom best effort en worden als waarschuwing gemeld in plaats
+    van als fout; een mislukte opruiming krijgt een audit-event met uitkomst `failed`;
+  - een nieuw wachtwoord dat door een fout niet is opgeslagen, wordt gemeld ("typ het opnieuw") in
+    plaats van stil te vervallen;
+  - het hoofdvenster herkent een andere mailbox aan een `mailbox_rev` (alleen een hash, geen
+    servernaam). Het sluit dan een open bericht van dat account (geen sneltoetsen meer op een oud
+    bericht) en haalt de mappen opnieuw op;
+  - *Verbinding testen* weigert bij niet-opgeslagen wijzigingen, omdat de test de opgeslagen
+    gegevens gebruikt;
+  - `open_account_window` werkt alleen vanuit het hoofdvenster.
+- **Restrisico:** tussen het opslaan van de configuratie en het laden ervan door de service zit geen
+  transactie. Mislukt het herladen van een zojuist geschreven geldig bestand, dan wordt het
+  wachtwoord teruggezet terwijl de nieuwe configuratie blijft staan. Dat vraagt een schijffout
+  binnen milliseconden en is niet getest.
+- **Gemeten met `--selftest-ui`:** toevoegen, sluiten, ⚙, de naam wijzigen, verwijderen met
+  bevestiging, en het account verdwijnt uit het hoofdvenster. In beperkte modus is er geen ⚙ en
+  weigert Rust. Resultaat op Windows: 44/44 vertrouwd en 25/25 beperkt. `--selftest` geslaagd.
+  `cargo test --workspace`: 306 geslaagd op Windows en op WSL Ubuntu 24.04.
+
 ## 10h. Links openen na bevestiging (2026-11-30, beslissing D4)
 
 - Rust haalt de links uit de getoonde platte tekst (`links.rs`; HTML-mail heeft de adressen daar

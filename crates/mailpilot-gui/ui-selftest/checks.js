@@ -132,6 +132,17 @@ window.addEventListener('DOMContentLoaded', () => {
       window.dispatchEvent(new Event('focus'));
       await wait(3000);
       await R('ui-auto-refresh', q('#messages li').some((li) => li.textContent.includes('Nieuw na de start')) ? 'yes' : 'no');
+      // Editing and removing an account: the gear opens the account window in edit mode
+      // (trusted); in limited mode there is no gear and Rust refuses anyway.
+      await R('ui-gears', q('#accounts .btn.gear').length);
+      let edit = 'not tried';
+      try { await window.__TAURI__.core.invoke('open_account_window', { account: 'werk' }); edit = 'opened'; }
+      catch (e) { edit = 'refused: ' + e; }
+      await R('ui-account-edit-window', edit);
+      if (edit === 'opened') {
+        await wait(11000);
+        await R('ui-accounts-removed', q('#accounts li:not(.folder)').map((l) => l.textContent).join(' | '));
+      }
       await R('ui-done', 'yes');
     } catch (e) {
       await R('ui-error', e && e.stack ? e.stack : e);
