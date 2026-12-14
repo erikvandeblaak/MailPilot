@@ -239,7 +239,13 @@ impl App {
 
     /// Fast local data (database only).
     pub fn reload_local(&mut self) {
-        self.accounts = self.svc.accounts();
+        let iface = self.iface();
+        let svc = self.svc.clone();
+        self.accounts = svc
+            .accounts()
+            .into_iter()
+            .filter(|a| svc.visible_to(&a.id, iface))
+            .collect();
         if self.account_status.len() != self.accounts.len() {
             self.account_status = self
                 .accounts
@@ -291,7 +297,8 @@ impl App {
     pub fn sync(&mut self) {
         self.notify("Synchroniseren…", Level::Info);
         let svc = self.svc.clone();
-        self.spawn(async move { Job::Synced(svc.sync(None).await) });
+        let iface = self.iface();
+        self.spawn(async move { Job::Synced(svc.sync_for(None, iface).await.unwrap_or_default()) });
     }
 
     pub fn start(&mut self) {
@@ -443,6 +450,9 @@ impl App {
     }
 
     fn open_compose(&mut self, d: Option<LocalDraft>) {
+        if !self.allow_write("Schrijven") {
+            return;
+        }
         let account = d
             .as_ref()
             .map(|d| d.draft.account.clone())
@@ -490,6 +500,7 @@ impl App {
     }
 
     fn save_compose(&mut self, c: &Compose) -> Result<LocalDraft> {
+        self.check_trusted("Een concept opslaan")?;
         let split = |t: &TextField| {
             t.text()
                 .split([',', ';'])
@@ -524,6 +535,9 @@ impl App {
     }
 
     fn prepare(&mut self, kind: ActionKind) {
+        if !self.allow_write("Een actie voorstellen") {
+            return;
+        }
         let Some(key) = self.selected_message() else {
             self.notify("Selecteer eerst een bericht.", Level::Warn);
             return;
@@ -735,6 +749,9 @@ impl App {
                     }
                 }
                 KeyCode::Char('v') | KeyCode::Char('V') => {
+                    if !self.allow_write("Verzenden voorstellen") {
+                        return;
+                    }
                     if let Some(d) = self.drafts.get(self.drafts_sel) {
                         let r = self.svc.prepare_send(&d.id, None, self.iface());
                         self.tx.send(Job::Prepared(r)).ok();
@@ -742,6 +759,9 @@ impl App {
                     }
                 }
                 KeyCode::Delete => {
+                    if !self.allow_write("Een concept verwijderen") {
+                        return;
+                    }
                     if let Some(d) = self.drafts.get(self.drafts_sel).cloned() {
                         match self.svc.delete_draft(&d.id, self.iface()) {
                             Ok(()) => self.notify("Lokaal concept verwijderd.", Level::Ok),
@@ -841,6 +861,9 @@ impl App {
     fn on_message_action(&mut self, k: KeyEvent) {
         match k.code {
             KeyCode::Char('r') | KeyCode::Char('R') => {
+                if !self.allow_write("Beantwoorden") {
+                    return;
+                }
                 if let Some(key) = self.selected_message() {
                     let svc = self.svc.clone();
                     let all = k.code == KeyCode::Char('R');
@@ -851,6 +874,9 @@ impl App {
                 }
             }
             KeyCode::Char('f') | KeyCode::Char('F') => {
+                if !self.allow_write("Doorsturen") {
+                    return;
+                }
                 if let Some(key) = self.selected_message() {
                     self.modal = Some(Modal::Forward {
                         key,
@@ -863,6 +889,18 @@ impl App {
             KeyCode::Char('l') | KeyCode::Char('L') => self.prepare(ActionKind::MarkRead),
             KeyCode::Char('u') | KeyCode::Char('U') => self.prepare(ActionKind::MarkUnread),
             _ => {}
+        }
+    }
+
+    /// Untrusted dashboards are read-only (like `GuiUntrusted`): no writing, proposing or
+    /// approving. Returns false and shows why when the action is not allowed.
+    fn allow_write(&mut self, what: &str) -> bool {
+        match self.check_trusted(what) {
+            Ok(()) => true,
+            Err(e) => {
+                self.err(&e);
+                false
+            }
         }
     }
 

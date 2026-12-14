@@ -415,3 +415,42 @@ fn untrusted_dashboard_uses_untrusted_interface_and_privacy_profile() {
         "control: the same action can be rejected from a trusted interface"
     );
 }
+
+/// An untrusted dashboard is read-only: no compose, reply, forward, proposals or draft
+/// changes (they could quote or overwrite content the privacy profile hides).
+#[test]
+fn untrusted_dashboard_is_read_only() {
+    let (mut app, _rt, _d) = setup(SecurityMode::Approval, false);
+    let drafts_before = app.svc.drafts(None, 50).unwrap_or_default().len();
+    // New message.
+    app.on_key(key(KeyCode::Char('n')));
+    assert!(app.modal.is_none(), "no compose when untrusted");
+    // Reply, forward and proposals on the selected message.
+    app.on_key(key(KeyCode::Char('2')));
+    wait(&mut app);
+    for c in ['r', 'R', 'f', 'a', 'd', 'l', 'u'] {
+        app.on_key(key(KeyCode::Char(c)));
+        wait(&mut app);
+        assert!(app.modal.is_none(), "{c}: no modal when untrusted");
+    }
+    assert_eq!(
+        app.svc.drafts(None, 50).unwrap_or_default().len(),
+        drafts_before,
+        "no draft created"
+    );
+    assert!(
+        app.svc.pending(50).unwrap_or_default().is_empty(),
+        "no proposal"
+    );
+
+    // Control: the same keys do work in a trusted dashboard, so the checks above are not vacuous.
+    let (mut ok, _rt2, _d2) = setup(SecurityMode::Approval, true);
+    ok.on_key(key(KeyCode::Char('2')));
+    wait(&mut ok);
+    ok.on_key(key(KeyCode::Char('r')));
+    wait(&mut ok);
+    assert!(
+        matches!(ok.modal, Some(Modal::Compose(_))),
+        "trusted reply opens compose"
+    );
+}

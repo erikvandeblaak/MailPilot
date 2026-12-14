@@ -138,7 +138,11 @@ Eerste versie, in ontwikkeling. Er is nog geen release uitgebracht.
   goedkeuren; het privacyprofiel gold niet. Nu gebruikt zo'n dashboard `Interface::Cli`: het
   privacyprofiel geldt (ook voor concepten, acties, opvolging en statistieken via de `*_for`-functies
   en het nieuwe `MailService::pending_for`) en de service weigert zelf goedkeuren, afwijzen en
-  instellingen wijzigen.
+  instellingen wijzigen. Zo'n dashboard is nu bovendien alleen-lezen, net als de app in beperkte
+  modus: niet schrijven, beantwoorden, doorsturen, voorstellen of concepten wijzigen. Anders kon
+  een antwoord de door het profiel verborgen tekst citeren, of kon opslaan de echte concepttekst
+  vervangen door de maskeringstekst. Accounts en synchronisatie volgen het privacyprofiel
+  (`visible_to`, `sync_for`).
 
 ### Nog niet geverifieerd
 
