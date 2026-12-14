@@ -64,7 +64,8 @@ een SHA-256-controlesom. Het bestand is niet ondertekend.
 
 ## Stap 4 — Extensie installeren in Claude Desktop
 
-1. Open Claude Desktop → **Instellingen → Extensions → Advanced settings → Install Extension…**
+1. Open Claude Desktop → linksonder uw naam → **Settings → Extensions → Advanced settings →
+   Install Extension…** (niet de pagina **Plugins**: die accepteert geen `.mcpb`).
 2. Kies `dist/mailpilot-<versie>-linux-x86_64.mcpb` (of sleep het bestand in het venster).
 3. Controleer de getoonde naam (MailPilot) en de toollijst en bevestig.
 4. Zet de extensie aan en start een nieuw gesprek. Vraag bijvoorbeeld: "Welke accounts heeft
