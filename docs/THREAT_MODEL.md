@@ -137,7 +137,7 @@ Opmaak per dreiging: aanvalsoppervlak → impact → waarschijnlijkheid → miti
   - `Store::begin_execution` vereist een goedkeuringsrij, controleert `check_executable` en doet de overgang met compare-and-swap (`mailpilot-storage/src/lib.rs`) [geïmplementeerd].
   - `Send` is nooit automatiseerbaar (`ActionKind::automatable`) [geïmplementeerd].
   - `MailAddress::outgoing` accepteert alleen afdrukbare ASCII en weigert `<>,;"()[]\`; `DraftMessage::validate` weigert stuurtekens in het onderwerp en in de tekst (behalve regeleinde en tab) en begrenst de tekst op 5 MiB (`mailpilot-core/src/model.rs`) [geïmplementeerd].
-  - `lettre` 0.11.24 vanwege RUSTSEC-2026-0561 (commando-injectie bij `send_raw`); de verzender classificeert de uitkomst als geaccepteerd, geweigerd of onbekend en herhaalt nooit zelf (`mailpilot-imap/src/smtp.rs`) [geïmplementeerd].
+  - `lettre` 0.11.26 vanwege RUSTSEC-2026-0561 (commando-injectie bij `send_raw`) en RUSTSEC-2026-0665 t/m -0669 (onder meer header- en SMTP-commando-injectie); de verzender classificeert de uitkomst als geaccepteerd, geweigerd of onbekend en herhaalt nooit zelf (`mailpilot-imap/src/smtp.rs`) [geïmplementeerd].
   - Het bericht wordt opgebouwd met `mail-builder` (CRLF-regeleinden); BCC staat alleen in de SMTP-envelop, nooit in een header (`mailpilot-imap/src/mime.rs`). Zowel de SMTP-verzender als de Gmail-verzender weigeren een bericht met een losse CR of LF vóór het de deur uitgaat (`has_bare_cr_or_lf`) [geïmplementeerd].
   - Gmail: `messages.send` gaat via `GmailApi::call_once` en wordt nooit herhaald; verzenden vereist het toegangsniveau `modify`. Omdat de Gmail-API ontvangers uit de headers afleidt en MailPilot geen Bcc-header schrijft, weigert `prepare_send` een concept met BCC voor een Gmail-account, zodat BCC-ontvangers niet stil wegvallen [geïmplementeerd; alleen tegen een nagebootste API getest].
   - De afzender is altijd het adres van het account (D8) [geïmplementeerd].
@@ -379,7 +379,7 @@ Opmaak per dreiging: aanvalsoppervlak → impact → waarschijnlijkheid → miti
 - **Mitigatie:**
   - `Cargo.lock` staat in de repository [geïmplementeerd].
   - `unsafe_code = "deny"` voor de hele workspace (`Cargo.toml`) [geïmplementeerd]. Dit geldt voor eigen code, niet voor afhankelijkheden.
-  - Bewuste keuzes op basis van RustSec: geen `chrono` in eigen code (RUSTSEC-2026-0543), `lettre` 0.11.24, `rustls` 0.23.46, `rusqlite` 0.43 voorbij RUSTSEC-2026-0459 (ADR 0003, ADR 0005; SOURCES.md).
+  - Bewuste keuzes op basis van RustSec: geen `chrono` in eigen code (RUSTSEC-2026-0543), `lettre` 0.11.26, `serde_json` 1.0.157, `rustls` 0.23.46, `rusqlite` 0.43 voorbij RUSTSEC-2026-0459 (ADR 0003, ADR 0005; SOURCES.md).
   - Eén cryptoprovider (`ring`) voor rustls, tokio-rustls en lettre, zodat er op Windows geen extra C-bouwgereedschap voor TLS nodig is (`mailpilot-imap/Cargo.toml`) [geïmplementeerd].
   - Kleine afhankelijkhedenset in de kern; `mailpilot-core` doet geen I/O [geïmplementeerd].
   - Code van AgentShield wordt gekopieerd en aangepast, niet als afhankelijkheid binnengehaald (ADR 0002).

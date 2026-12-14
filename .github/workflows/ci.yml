@@ -29,6 +29,16 @@ jobs:
         os: [windows-latest, ubuntu-24.04]
     runs-on: ${{ matrix.os }}
     steps:
+      # The Linux runner ran out of disk space (debug + release builds of the whole workspace incl.
+      # Tauri). Remove large preinstalled SDKs this job never uses; no third-party action needed.
+      - name: Free disk space (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup \
+            /opt/hostedtoolcache/CodeQL /usr/share/swift
+          sudo docker image prune --all --force >/dev/null || true
+          df -h /
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         with:
@@ -70,6 +80,11 @@ jobs:
   secrets:
     name: secret scan (gitleaks)
     runs-on: ubuntu-24.04
+    # On pull_request the action lists the PR's commits via the API; without pull-requests: read
+    # that call fails with 403 "Resource not accessible by integration". Still read-only.
+    permissions:
+      contents: read
+      pull-requests: read
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:

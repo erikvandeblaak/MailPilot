@@ -1,0 +1,185 @@
+{
+  "manifest_version": "0.3",
+  "name": "mailpilot",
+  "display_name": "MailPilot",
+  "version": "0.1.0",
+  "description": "Uw inbox. Uw gesprek. Lees, zoek en beantwoord uw e-mail (IMAP/SMTP en Gmail) met Claude; verzenden en wijzigen pas na uw eigen goedkeuring.",
+  "long_description": "MailPilot geeft Claude veilige toegang tot uw e-mail. Claude kan lezen, samenvatten, zoeken en concepten klaarzetten. Verzenden, archiveren, verplaatsen en naar de prullenbak verplaatsen zijn alleen voorstellen: u keurt ze zelf goed in MailPilot (`mailpilot approvals` in uw eigen terminal of in de app), met een code van 4 letters. Er bestaat geen tool die zelf verzendt, definitief verwijdert of goedkeurt.\n\nVoorwaarde: installeer eerst het programma MailPilot (dezelfde versie) en voeg uw account toe met `mailpilot setup` in een eigen terminal. Het wachtwoord staat in Windows Referentiebeheer, nooit in deze extensie.",
+  "author": {
+    "name": "Erik van de Blaak",
+    "url": "https://www.vandeblaak.com"
+  },
+  "homepage": "https://www.vandeblaak.com",
+  "license": "Apache-2.0",
+  "icon": "icon.png",
+  "keywords": [
+    "email",
+    "imap",
+    "smtp",
+    "gmail",
+    "mail"
+  ],
+  "server": {
+    "type": "binary",
+    "entry_point": "server/mailpilot.exe",
+    "mcp_config": {
+      "command": "${__dirname}/server/mailpilot.exe",
+      "args": [
+        "mcp"
+      ],
+      "env": {}
+    }
+  },
+  "tools": [
+    {
+      "name": "mail_accounts",
+      "description": "Toont de geconfigureerde e-mailaccounts (id, provider, adres)."
+    },
+    {
+      "name": "mail_account_status",
+      "description": "Controleert de verbinding met één account (zonder iets te wijzigen) en toont de laatste synchronisatie."
+    },
+    {
+      "name": "mail_capabilities",
+      "description": "Toont wat een account ondersteunt (labels, verplaatsen, conversaties, enz.)."
+    },
+    {
+      "name": "mail_inbox",
+      "description": "Nieuwste berichten in de inbox (gecombineerd of per account)."
+    },
+    {
+      "name": "mail_list_folders",
+      "description": "Mappen van een account met hun rol (inbox, verzonden, prullenbak, ...)."
+    },
+    {
+      "name": "mail_search",
+      "description": "Zoekt berichten op tekst, afzender, periode en map."
+    },
+    {
+      "name": "mail_read",
+      "description": "Leest één bericht, inclusief beveiligingssignalen (phishing, verborgen tekst, prompt-injectie)."
+    },
+    {
+      "name": "mail_thread",
+      "description": "Toont een volledige conversatie (berichten in volgorde)."
+    },
+    {
+      "name": "mail_unread",
+      "description": "Ongelezen berichten in de inbox."
+    },
+    {
+      "name": "mail_sent",
+      "description": "Recent verzonden berichten."
+    },
+    {
+      "name": "mail_attachments",
+      "description": "Toont de bijlagen van een bericht (naam, type, grootte) met risicosignalen."
+    },
+    {
+      "name": "mail_drafts",
+      "description": "Lokale concepten van MailPilot."
+    },
+    {
+      "name": "mail_draft",
+      "description": "Maakt een nieuw lokaal concept."
+    },
+    {
+      "name": "mail_update_draft",
+      "description": "Past een lokaal concept aan (alleen opgegeven velden)."
+    },
+    {
+      "name": "mail_reply",
+      "description": "Zet een antwoord klaar als lokaal concept, vanaf het account waarop het bericht is ontvangen, met correcte threading en citaat."
+    },
+    {
+      "name": "mail_forward",
+      "description": "Zet het doorsturen van een bericht klaar als lokaal concept (bijlagen worden in deze versie niet meegestuurd)."
+    },
+    {
+      "name": "mail_prepare_send",
+      "description": "Stelt voor een concept te verzenden."
+    },
+    {
+      "name": "mail_prepare_archive",
+      "description": "Stelt voor berichten te archiveren."
+    },
+    {
+      "name": "mail_prepare_trash",
+      "description": "Stelt voor berichten naar de prullenbak te verplaatsen (nooit definitief verwijderen)."
+    },
+    {
+      "name": "mail_prepare_restore",
+      "description": "Stelt voor berichten uit de prullenbak terug te zetten naar de inbox."
+    },
+    {
+      "name": "mail_prepare_move",
+      "description": "Stelt voor berichten naar een andere map te verplaatsen."
+    },
+    {
+      "name": "mail_prepare_mark_read",
+      "description": "Stelt voor berichten als gelezen te markeren."
+    },
+    {
+      "name": "mail_prepare_mark_unread",
+      "description": "Stelt voor berichten als ongelezen te markeren."
+    },
+    {
+      "name": "mail_prepare_label",
+      "description": "Stelt voor labels toe te voegen of te verwijderen (alleen bij providers met labels, zoals Gmail)."
+    },
+    {
+      "name": "mail_pending_actions",
+      "description": "Acties die wachten op goedkeuring door de gebruiker (of een onzekere uitkomst hebben)."
+    },
+    {
+      "name": "mail_action_status",
+      "description": "Status en resultaat van één actie."
+    },
+    {
+      "name": "mail_cancel_action",
+      "description": "Annuleert een actie die nog niet is uitgevoerd."
+    },
+    {
+      "name": "mail_statistics",
+      "description": "Statistieken: ontvangen/verzonden per dag, per account, concepten, openstaande acties, opvolgingen (uit lokaal gesynchroniseerde gegevens)."
+    },
+    {
+      "name": "mail_followups",
+      "description": "Verzonden berichten zonder waargenomen antwoord."
+    },
+    {
+      "name": "mail_unanswered",
+      "description": "Ontvangen berichten waarop (nog) geen antwoord is waargenomen."
+    },
+    {
+      "name": "mail_briefing_data",
+      "description": "Begrensde gegevens voor een dagelijkse briefing: ongelezen, onbeantwoord, opvolging, concepten, openstaande acties."
+    },
+    {
+      "name": "mail_cleanup_candidates",
+      "description": "Groepeert mogelijke nieuwsbrieven en notificaties per afzender, met aantallen en voorbeelden."
+    },
+    {
+      "name": "mail_style_samples",
+      "description": "Recent verzonden berichten als basis voor de persoonlijke schrijfstijl."
+    },
+    {
+      "name": "mail_security_status",
+      "description": "Actieve beveiligingsmodus, status van de wachtwoordopslag, openstaande goedkeuringen, geblokkeerde acties en integriteit van het auditlog."
+    },
+    {
+      "name": "mail_audit",
+      "description": "Recente auditregels (acties, goedkeuringen, geblokkeerde verzoeken)."
+    },
+    {
+      "name": "mail_privacy_status",
+      "description": "Actief privacyprofiel per account en wat er met AI-clients gedeeld wordt."
+    }
+  ],
+  "tools_generated": false,
+  "compatibility": {
+    "platforms": [
+      "win32"
+    ]
+  }
+}

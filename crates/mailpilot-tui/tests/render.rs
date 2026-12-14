@@ -329,3 +329,128 @@ fn capture_screens_for_docs() {
             .unwrap_or_else(|e| panic!("{e}"));
     }
 }
+
+/// A dashboard outside a trusted terminal (e.g. started inside an AI agent) must not see
+/// more than the privacy profile allows, and the service itself (not only the UI) must
+/// refuse its approvals and setting changes.
+#[test]
+fn untrusted_dashboard_uses_untrusted_interface_and_privacy_profile() {
+    use mailpilot_core::policy::PrivacyProfile;
+    let build = |trusted: bool| {
+        let rt = tokio::runtime::Builder::new_multi_thread()
+            .enable_all()
+            .build()
+            .unwrap_or_else(|e| panic!("{e}"));
+        let dir = tempfile::tempdir().unwrap_or_else(|e| panic!("{e}"));
+        let mut cfg = Config::default();
+        cfg.security.mode = SecurityMode::Approval;
+        cfg.privacy.profile = PrivacyProfile::LocalOnly;
+        let (svc, state) = testkit::service(cfg, dir.path());
+        let a = AccountId::new("prot").unwrap_or_else(|e| panic!("{e}"));
+        state
+            .lock()
+            .unwrap_or_else(|e| panic!("{e}"))
+            .folders
+            .insert(
+                "INBOX".into(),
+                vec![testkit::message(
+                    &a,
+                    "INBOX",
+                    1,
+                    "jan@client.example",
+                    "Vertrouwelijk onderwerp",
+                    "Geheime tekst",
+                    5,
+                )],
+            );
+        let svc = Arc::new(svc);
+        let d = svc
+            .create_draft(
+                &a,
+                DraftInput {
+                    to: vec!["jan@client.example".into()],
+                    subject: "Concept".into(),
+                    body: "Geheime concepttekst".into(),
+                    ..Default::default()
+                },
+                Interface::Tui,
+            )
+            .unwrap_or_else(|e| panic!("{e}"));
+        let _ = svc
+            .prepare_send(&d.id, None, Interface::Tui)
+            .unwrap_or_else(|e| panic!("{e}"));
+        let mut app = App::new(svc, rt.handle().clone(), trusted);
+        app.start();
+        wait(&mut app);
+        (app, rt, dir)
+    };
+
+    let (trusted, _rt1, _d1) = build(true);
+    assert_eq!(trusted.iface(), Interface::Tui);
+    assert_eq!(trusted.inbox.len(), 1, "trusted dashboard sees the inbox");
+    assert_eq!(trusted.drafts.len(), 1);
+    assert_eq!(trusted.actions.len(), 1);
+
+    let (untrusted, _rt2, _d2) = build(false);
+    assert_eq!(untrusted.iface(), Interface::Cli);
+    assert!(untrusted.inbox.is_empty(), "local_only hides the inbox");
+    assert!(untrusted.drafts.is_empty(), "local_only hides drafts");
+    assert!(untrusted.actions.is_empty(), "local_only hides actions");
+    // The service refuses this interface itself, independent of the UI gate: take the real
+    // action id from the same (unfiltered) store.
+    let a = untrusted
+        .svc
+        .pending(10)
+        .unwrap_or_default()
+        .first()
+        .cloned()
+        .unwrap_or_else(|| panic!("action"));
+    let r = untrusted.svc.reject(&a.id, untrusted.iface());
+    assert!(
+        r.is_err(),
+        "reject must be refused for an untrusted dashboard"
+    );
+    assert!(
+        untrusted.svc.reject(&a.id, Interface::Tui).is_ok(),
+        "control: the same action can be rejected from a trusted interface"
+    );
+}
+
+/// An untrusted dashboard is read-only: no compose, reply, forward, proposals or draft
+/// changes (they could quote or overwrite content the privacy profile hides).
+#[test]
+fn untrusted_dashboard_is_read_only() {
+    let (mut app, _rt, _d) = setup(SecurityMode::Approval, false);
+    let drafts_before = app.svc.drafts(None, 50).unwrap_or_default().len();
+    // New message.
+    app.on_key(key(KeyCode::Char('n')));
+    assert!(app.modal.is_none(), "no compose when untrusted");
+    // Reply, forward and proposals on the selected message.
+    app.on_key(key(KeyCode::Char('2')));
+    wait(&mut app);
+    for c in ['r', 'R', 'f', 'a', 'd', 'l', 'u'] {
+        app.on_key(key(KeyCode::Char(c)));
+        wait(&mut app);
+        assert!(app.modal.is_none(), "{c}: no modal when untrusted");
+    }
+    assert_eq!(
+        app.svc.drafts(None, 50).unwrap_or_default().len(),
+        drafts_before,
+        "no draft created"
+    );
+    assert!(
+        app.svc.pending(50).unwrap_or_default().is_empty(),
+        "no proposal"
+    );
+
+    // Control: the same keys do work in a trusted dashboard, so the checks above are not vacuous.
+    let (mut ok, _rt2, _d2) = setup(SecurityMode::Approval, true);
+    ok.on_key(key(KeyCode::Char('2')));
+    wait(&mut ok);
+    ok.on_key(key(KeyCode::Char('r')));
+    wait(&mut ok);
+    assert!(
+        matches!(ok.modal, Some(Modal::Compose(_))),
+        "trusted reply opens compose"
+    );
+}

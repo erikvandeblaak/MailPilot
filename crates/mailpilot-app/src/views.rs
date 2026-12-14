@@ -267,11 +267,17 @@ pub struct ActionView {
 /// Action view for an interface that may not see message content: the body of a send
 /// proposal is replaced (the check code still refers to the real, full action).
 pub fn action_view_without_body(a: &PendingAction) -> ActionView {
+    action_view(&action_without_body(a))
+}
+
+/// Copy of an action with the body of a send proposal replaced, for interfaces that may not
+/// see message content. Never use the result for approval: the hash covers the real action.
+pub fn action_without_body(a: &PendingAction) -> PendingAction {
     let mut shown = a.clone();
     if let mailpilot_core::approval::ActionPayload::Send { draft, .. } = &mut shown.payload {
         draft.body_text = "(Berichttekst niet gedeeld: het privacyprofiel staat dit niet toe. De gebruiker ziet de volledige tekst in MailPilot.)".into();
     }
-    action_view(&shown)
+    shown
 }
 
 pub fn action_view(a: &PendingAction) -> ActionView {

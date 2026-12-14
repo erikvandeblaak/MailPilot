@@ -16,14 +16,14 @@ futures = "0.3.34"
 hex = "0.4.3"
 html2text = "0.17.4"
 jiff = "1.0.3"
-lettre = { version = "0.11.24", default-features = false, features = ["smtp-transport", "tokio1", "tokio1-rustls", "rustls-platform-verifier", "hostname", "ring"] }
+lettre = { version = "0.11.26", default-features = false, features = ["smtp-transport", "tokio1", "tokio1-rustls", "rustls-platform-verifier", "hostname", "ring"] }
 mail-builder = "2.0.1"
 mail-parser = "0.11.9"
 mailpilot-core = { version = "0.1.0", path = "../mailpilot-core" }
 rustls = { version = "0.23.46", default-features = false, features = ["ring", "std", "tls12", "logging"] }
 rustls-platform-verifier = "0.7.1"
 secrecy = "0.10.3"
-serde_json = "1.0.154"
+serde_json = "1.0.157"
 sha2 = "0.11.2"
 tokio = { version = "1.54.1", features = ["net", "time", "io-util", "rt", "macros", "sync"] }
 tokio-rustls = { version = "0.26.6", default-features = false, features = ["ring", "tls12", "logging"] }

@@ -687,7 +687,15 @@ fn approvals(f: &mut Frame<'_>, app: &App, area: Rect) {
             .wrap(Wrap { trim: false })
             .scroll((app.action_scroll, 0))
             .style(t.text())
-            .block(block(t, "ACTIEPREVIEW — exact wat wordt uitgevoerd", false)),
+            .block(block(
+                t,
+                if app.trusted {
+                    "ACTIEPREVIEW — exact wat wordt uitgevoerd"
+                } else {
+                    "ACTIEPREVIEW — het privacyprofiel kan inhoud verbergen"
+                },
+                false,
+            )),
         cols[1],
     );
 }

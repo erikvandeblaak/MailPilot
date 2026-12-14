@@ -420,3 +420,93 @@ async fn metadata_only_does_not_leak_quoted_bodies_via_drafts() {
     let drafts = c.call("mail_drafts", json!({})).await.to_string();
     assert!(!drafts.contains("VERTROUWELIJKE"));
 }
+
+/// The Claude Desktop extension manifests (packaging/mcpb/manifest.json for Linux,
+/// manifest.windows.json for Windows) must list exactly the tools the server offers, start
+/// `mailpilot mcp` from the bundle, carry the crate version and pass no secrets or settings
+/// through the environment. Apart from the binary name and platform they are identical.
+#[tokio::test]
+async fn mcpb_manifest_matches_server() {
+    let mut c = Client::start(SecurityMode::Approval).await;
+    let r = c.request("tools/list", json!({})).await;
+    let mut served: Vec<String> = r["result"]["tools"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|t| t["name"].as_str().map(str::to_owned))
+        .collect();
+    served.sort();
+    assert_eq!(served.len(), EXPECTED_TOOLS.len());
+
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../packaging/mcpb");
+    let mut loaded = Vec::new();
+    for (file, platform, binary) in [
+        ("manifest.json", "linux", "server/mailpilot"),
+        ("manifest.windows.json", "win32", "server/mailpilot.exe"),
+    ] {
+        let path = format!("{dir}/{file}");
+        let text = std::fs::read_to_string(&path).unwrap_or_default();
+        let m: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
+        assert!(m.is_object(), "{path} missing or not valid JSON");
+        assert_eq!(m["manifest_version"], "0.3", "{file}");
+        assert_eq!(m["name"], "mailpilot", "{file}");
+        assert_eq!(m["version"], env!("CARGO_PKG_VERSION"), "{file}: version");
+        assert_eq!(m["compatibility"]["platforms"], json!([platform]), "{file}");
+        let server = &m["server"];
+        assert_eq!(server["type"], "binary", "{file}");
+        assert_eq!(server["entry_point"], binary, "{file}");
+        assert_eq!(
+            server["mcp_config"]["command"],
+            format!("${{__dirname}}/{binary}"),
+            "{file}"
+        );
+        assert_eq!(server["mcp_config"]["args"], json!(["mcp"]), "{file}");
+        assert_eq!(server["mcp_config"]["env"], json!({}), "{file}: no env");
+        assert!(
+            server["mcp_config"].get("platform_overrides").is_none(),
+            "{file}: one binary per package"
+        );
+        assert!(
+            m.get("user_config").is_none(),
+            "{file}: passwords never go through the extension"
+        );
+
+        let manifest_tools = m["tools"].as_array().cloned().unwrap_or_default();
+        let mut listed: Vec<String> = manifest_tools
+            .iter()
+            .filter_map(|t| t["name"].as_str().map(str::to_owned))
+            .collect();
+        assert_eq!(
+            listed.len(),
+            manifest_tools.len(),
+            "{file}: tool without a name"
+        );
+        for t in &manifest_tools {
+            assert!(
+                t["description"].as_str().is_some_and(|d| d.len() > 10),
+                "{file}: {t}: description"
+            );
+        }
+        listed.sort();
+        assert_eq!(
+            listed, served,
+            "{file}: manifest tools differ from the server"
+        );
+        loaded.push(m);
+    }
+    // Same tools, descriptions and metadata on every platform.
+    for key in [
+        "tools",
+        "description",
+        "display_name",
+        "author",
+        "license",
+        "icon",
+    ] {
+        assert_eq!(
+            loaded[0][key], loaded[1][key],
+            "{key} differs between platforms"
+        );
+    }
+}

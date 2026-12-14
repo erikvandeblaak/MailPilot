@@ -10,6 +10,14 @@ Gmail-account, MailPilot is niet in een echte Claude Code- of Codex-sessie als M
 en het dashboard is niet in een echte interactieve terminal bediend. Alles hieronder met "AT" is
 getest tegen nagebootste servers, een nagebootste provider of een testterminal.
 
+## Live verificatie (2026-12-14, Linux Mint)
+
+- `mailpilot accounts test` tegen een echte IMAP/SMTP-mailbox (Dovecot op DirectAdmin, IMAP 993 TLS;
+  Exim, SMTP 465 TLS): IMAP-login **OK**, SMTP-login **OK** (niets verzonden). Wachtwoord in GNOME Keyring.
+- Claude Desktop-extensie (`.mcpb`) geïnstalleerd en gestart; zie de rij Claude Desktop hieronder.
+- Inbox lezen via een gesprek in Claude Desktop (extensie, Draft-modus): **OK** volgens de gebruiker.
+- Nog niet live: zoeken en concepten via een gesprek systematisch nagelopen, voorstellen en goedkeuren (`mailpilot approvals`), verzenden.
+
 ## Overzicht
 
 | Onderdeel | Status | Waar |
@@ -27,11 +35,14 @@ getest tegen nagebootste servers, een nagebootste provider of een testterminal.
 | Configuratiewijzigingen van een ander proces direct overnemen (`refresh_config`) | G, AT | `service.rs` |
 | IMAP-provider (async-imap, TLS/STARTTLS, MOVE/UIDPLUS, UIDVALIDITY-controle) | G, AT tegen lokale TLS-testserver (volledig op Linux/CI; op deze Windows-machine grotendeels overgeslagen, zie hieronder) — **LV: nee** | `crates/mailpilot-imap/src/imap.rs` |
 | `ca_file` per `[accounts.x.imap]`/`[accounts.x.smtp]` (alleen die CA vertrouwd; hostnaamcontrole blijft aan) | G, AT (IMAP: `untrusted_certificate_is_rejected`, `intercepted_tls_is_refused_for_pinned_server`) — **LV: nee** | `mailpilot-imap/src/tls.rs`, `smtp.rs` |
-| SMTP-verzending (lettre 0.11.24, uitkomstclassificatie, geen auto-retry) | G, AT (unit) — **LV: nee** | `mailpilot-imap/src/smtp.rs` |
+| SMTP-verzending (lettre 0.11.26, uitkomstclassificatie, geen auto-retry) | G, AT (unit) — **LV: nee** | `mailpilot-imap/src/smtp.rs` |
 | MIME parse/build (CRLF, geen Bcc-header, threading) | G, AT | `mailpilot-imap/src/mime.rs` |
 | Gmail-provider (REST-API, lezen, zoeken, conversaties, labels, archiveren, prullenbak, verzenden) | G, AT **alleen tegen een lokale nagebootste API** (`tests/mock_api.rs`) — **LV: nee** | `crates/mailpilot-gmail/src/{api,provider}.rs` |
 | Gmail-OAuth (loopback op 127.0.0.1, PKCE S256, `state`) en `mailpilot accounts add-gmail` | G; AT alleen voor PKCE, de autorisatie-URL en het ontleden van de redirect (unit). De volledige browserstroom, token-uitwisseling en intrekken bij Google: **NV** | `mailpilot-gmail/src/oauth.rs`, `mailpilot-cli/src/setup.rs` |
 | MCP-server (rmcp 3.12, 36 tools, stdio) | G, AT (protocoltests + vijandige scenario's) — Claude Code/Codex live: **NV** | `crates/mailpilot-mcp` |
+| Claude Desktop-extensie Windows (`.mcpb`, `manifest.windows.json`, `package.ps1` + workflow Release) | G; AT: manifest in `mcpb_manifest_matches_server`; `package.ps1`-stap niet uitgevoerd (geen Windows-machine in deze sessie): **NV** | `packaging/mcpb/manifest.windows.json`, `scripts/windows/package.ps1`, `docs/HANDLEIDING_COLLEGAS_WINDOWS.md` |
+| Claude Desktop-extensie Linux (`.mcpb`, manifest 0.3, binary) | G; AT: `mcpb_manifest_matches_server` (toollijst, startopdracht, versie, geen env/user_config); HT: release-binary beantwoordt `initialize` + `tools/list` op Linux Mint (2026-12-14) — **LV 2026-12-14:** geïnstalleerd in Claude Desktop 19.9903.1 (Linux Mint), server gestart, `initialize` + `tools/list` beantwoord (`~/.config/Claude/logs/mcp-server-MailPilot.log`); inbox lezen in een gesprek: **LV** (gebruiker); goedkeuren/verzenden: **NV** | `packaging/mcpb/`, `scripts/linux/package-mcpb.sh`, `docs/CLAUDE_DESKTOP_SETUP.md` |
+| Dashboard buiten een vertrouwde terminal gebruikt `Interface::Cli` (privacyprofiel geldt, service weigert goedkeuren/afwijzen/instellingen) en is alleen-lezen (geen schrijven, beantwoorden, doorsturen, voorstellen) | G, AT (`untrusted_dashboard_uses_untrusted_interface_and_privacy_profile`, `untrusted_dashboard_is_read_only`) | `mailpilot-tui/src/app.rs` (`App::iface`), `service.rs` (`pending_for`) |
 | CLI (alle commando's, `--json`, exitcodes, wizard, doctor, install claude/codex) | G, AT (deels), HT (help/version/doctor/mcp/goedkeuring-weigering) | `crates/mailpilot-cli` |
 | Vertrouwde goedkeuring (TTY + agent-detectie + bevestigingscode) | G, AT, HT (weigering binnen Claude Code geverifieerd) | `mailpilot-cli/src/{term,approvals}.rs`, TUI |
 | Terminaldashboard (ratatui 0.30, modals, compact/ASCII) | G, AT (TestBackend) — interactief in echte terminal: **NV** | `crates/mailpilot-tui` |
