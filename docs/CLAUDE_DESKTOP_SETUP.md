@@ -108,5 +108,6 @@ U ziet de volledige inhoud en typt de code van 4 letters. Zonder die stap gebeur
 | TLS-handshake en servergroet `mail.careervalue.nl:993` en `smtp.careervalue.nl:465` (zonder inloggen) | handmatig, geldig certificaat `*.careervalue.nl` |
 | Installeren en starten in Claude Desktop 19.9903.1 (Linux Mint): `initialize` + `tools/list` | live, 2026-12-14 |
 | IMAP- en SMTP-login met een echte mailbox (`mailpilot accounts test`) | live, 2026-12-14 |
-| Tools gebruiken in een Claude-gesprek (lezen, zoeken, concepten) | **nog niet geverifieerd** |
+| Inbox lezen in een Claude-gesprek | live, 2026-12-14 (gebruiker) |
+| Voorstellen goedkeuren en verzenden | **nog niet geverifieerd** |
 | Windows en macOS | **niet beschikbaar** in deze versie van de extensie (alleen `linux`) |
