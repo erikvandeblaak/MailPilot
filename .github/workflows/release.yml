@@ -38,6 +38,11 @@ env:
 jobs:
   ci:
     uses: ./.github/workflows/ci.yml
+    # A called workflow may not ask for more than the caller grants; the secret scan job in
+    # ci.yml needs pull-requests: read (only used on pull_request events). Read-only.
+    permissions:
+      contents: read
+      pull-requests: read
 
   windows:
     needs: ci

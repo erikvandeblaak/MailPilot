@@ -80,6 +80,11 @@ jobs:
   secrets:
     name: secret scan (gitleaks)
     runs-on: ubuntu-24.04
+    # On pull_request the action lists the PR's commits via the API; without pull-requests: read
+    # that call fails with 403 "Resource not accessible by integration". Still read-only.
+    permissions:
+      contents: read
+      pull-requests: read
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
