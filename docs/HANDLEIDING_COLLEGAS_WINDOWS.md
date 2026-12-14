@@ -19,9 +19,10 @@ Gebruik altijd twee bestanden met **hetzelfde versienummer**.
 ## 1. MailPilot installeren
 
 1. Dubbelklik op `mailpilot-<versie>-setup.exe`.
-2. Windows kan "Windows heeft uw pc beveiligd" tonen, omdat het bestand niet ondertekend is. Klik
-   **Meer info → Toch uitvoeren**.
-3. Laat **Toevoegen aan PATH** aangevinkt en klik **Installeren**. Er zijn geen beheerdersrechten nodig.
+2. Windows SmartScreen kan waarschuwen ("Windows heeft uw pc beschermd"), omdat het bestand niet
+   ondertekend is. Klik **Meer informatie → Toch uitvoeren**.
+3. Volg de stappen van het installatieprogramma. Laat bij de onderdelen **Toevoegen aan PATH**
+   aangevinkt en klik **Installeren**. Er zijn geen beheerdersrechten nodig.
 
 ## 2. Uw mailbox toevoegen
 
@@ -35,20 +36,22 @@ Gebruik altijd twee bestanden met **hetzelfde versienummer**.
 | SMTP-server | `smtp.careervalue.nl` |
 | SMTP-poort | **465** (de beveiliging springt dan vanzelf op SSL/TLS) |
 
-**Of in de terminal:** open **PowerShell** via het Startmenu (niet binnen Claude) en plak, met uw eigen
-adres en naam:
+**Of in de terminal:** open **Terminal** of **PowerShell** via het Startmenu (niet binnen Claude) en
+plak, met uw eigen adres en naam:
 
 ```powershell
 mailpilot accounts add --id careervalue --email uwnaam@careervalue.nl `
   --display-name CareerValue --sender-name "Uw Naam" `
   --imap-host mail.careervalue.nl --imap-port 993 --imap-security tls `
-  --smtp-host smtp.careervalue.nl --smtp-port 465 --smtp-security tls --signature ""
+  --smtp-host smtp.careervalue.nl --smtp-port 465 --smtp-security tls `
+  --username uwnaam@careervalue.nl --signature=
 ```
 
 Daarna vraagt MailPilot twee keer uw mailwachtwoord. U ziet niets terwijl u typt; dat is normaal. Het
 wachtwoord gaat naar Windows Referentiebeheer, nooit naar een bestand.
 
-- `--signature` is uw handtekening onder e-mails, **niet** uw wachtwoord. `""` betekent: geen.
+- `--signature` is uw handtekening onder e-mails, **niet** uw wachtwoord. `--signature=` (niets na
+  het `=`) betekent: geen handtekening.
 - Typ uw wachtwoord **nooit** in een chat met Claude of een andere AI.
 
 Controleer de verbinding (er wordt niets verzonden):
@@ -57,10 +60,11 @@ Controleer de verbinding (er wordt niets verzonden):
 mailpilot accounts test careervalue
 ```
 
-Zet daarna de modus waarin Claude alleen kan lezen en concepten maken:
+MailPilot start in de modus **draft**: Claude kan lezen en concepten maken, maar niets verzenden of
+in de mailbox wijzigen. Controleer dat met:
 
 ```powershell
-mailpilot security mode draft
+mailpilot security
 ```
 
 ## 3. De koppeling met Claude Desktop installeren
