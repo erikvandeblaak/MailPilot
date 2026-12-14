@@ -23,7 +23,7 @@ Eén Cargo-workspace (`resolver = "3"`, editie 2024, `members = ["crates/*"]`) m
 | `mailpilot-core` | domeinmodel, beleid, approval-engine, sanering, injectiesignalen, redactie, provider-interfaces. **Geen I/O.** | serde, sha2, regex, jiff, uuid |
 | `mailpilot-storage` | lokale SQLite-opslag: concepten, acties, goedkeuringen, auditketen, metadatacache | rusqlite (`bundled`), WAL |
 | `mailpilot-app` | configuratie, paden, credentials in de sleutelbos, applicatieservices, approval-executor | keyring v4, directories, toml, secrecy |
-| `mailpilot-imap` | IMAP en SMTP | async-imap, lettre ≥ 0.11.24, rustls |
+| `mailpilot-imap` | IMAP en SMTP | async-imap, lettre ≥ 0.11.26, rustls |
 | `mailpilot-gmail` | Gmail via REST, eigen OAuth-flow (later) | reqwest 0.13 |
 | `mailpilot-mcp` | MCP-server over stdio | rmcp 3.x |
 | `mailpilot-tui` | terminalinterface | ratatui 0.30 |

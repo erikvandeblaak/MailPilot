@@ -35,7 +35,7 @@ getest tegen nagebootste servers, een nagebootste provider of een testterminal.
 | Configuratiewijzigingen van een ander proces direct overnemen (`refresh_config`) | G, AT | `service.rs` |
 | IMAP-provider (async-imap, TLS/STARTTLS, MOVE/UIDPLUS, UIDVALIDITY-controle) | G, AT tegen lokale TLS-testserver (volledig op Linux/CI; op deze Windows-machine grotendeels overgeslagen, zie hieronder) — **LV: nee** | `crates/mailpilot-imap/src/imap.rs` |
 | `ca_file` per `[accounts.x.imap]`/`[accounts.x.smtp]` (alleen die CA vertrouwd; hostnaamcontrole blijft aan) | G, AT (IMAP: `untrusted_certificate_is_rejected`, `intercepted_tls_is_refused_for_pinned_server`) — **LV: nee** | `mailpilot-imap/src/tls.rs`, `smtp.rs` |
-| SMTP-verzending (lettre 0.11.24, uitkomstclassificatie, geen auto-retry) | G, AT (unit) — **LV: nee** | `mailpilot-imap/src/smtp.rs` |
+| SMTP-verzending (lettre 0.11.26, uitkomstclassificatie, geen auto-retry) | G, AT (unit) — **LV: nee** | `mailpilot-imap/src/smtp.rs` |
 | MIME parse/build (CRLF, geen Bcc-header, threading) | G, AT | `mailpilot-imap/src/mime.rs` |
 | Gmail-provider (REST-API, lezen, zoeken, conversaties, labels, archiveren, prullenbak, verzenden) | G, AT **alleen tegen een lokale nagebootste API** (`tests/mock_api.rs`) — **LV: nee** | `crates/mailpilot-gmail/src/{api,provider}.rs` |
 | Gmail-OAuth (loopback op 127.0.0.1, PKCE S256, `state`) en `mailpilot accounts add-gmail` | G; AT alleen voor PKCE, de autorisatie-URL en het ontleden van de redirect (unit). De volledige browserstroom, token-uitwisseling en intrekken bij Google: **NV** | `mailpilot-gmail/src/oauth.rs`, `mailpilot-cli/src/setup.rs` |

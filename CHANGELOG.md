@@ -138,6 +138,9 @@ Eerste versie, in ontwikkeling. Er is nog geen release uitgebracht.
 
 ### Beveiliging
 
+- Afhankelijkheden bijgewerkt voor nieuwe RustSec-adviezen: `lettre` 0.11.26 (RUSTSEC-2026-0665 t/m
+  -0669, onder meer header- en SMTP-commando-injectie), `serde_json` 1.0.157 (RUSTSEC-2026-0649,
+  -0650, -0659) en `serde` 1.0.230 (1.0.229 was ingetrokken). Ondergrenzen in `Cargo.toml` verhoogd.
 - Het terminaldashboard buiten een vertrouwde terminal (bijvoorbeeld gestart in een AI-agent)
   gebruikte voor alle serviceaanroepen `Interface::Tui`. Alleen de interface zelf blokkeerde
   goedkeuren; het privacyprofiel gold niet. Nu gebruikt zo'n dashboard `Interface::Cli`: het

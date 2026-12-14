@@ -126,7 +126,7 @@ Versie, publicatiedatum, MSRV en licentie komen uit de crates.io-API (`https://c
 | imap-next, imap-codec | https://crates.io/crates/imap-next, https://crates.io/crates/imap-codec, https://github.com/duesee/imap-next | 2026-11-29 | 0.3.4; 2.0.0-alpha.10 | ADR 0005: afgewezen (pre-release, te laag niveau) |
 | imap-client, io-imap | https://crates.io/crates/imap-client, https://crates.io/crates/io-imap, https://github.com/pimalaya/imap-client | 2026-11-29 | 0.3.1; 0.12.0 | ADR 0005: afgewezen (verhuisd, jong, niet beoordeeld) |
 | imap-proto | https://github.com/djc/imap-proto | 2026-11-29 | 0.17.0 | ADR 0005: SPECIAL-USE-attributen beschikbaar |
-| lettre | https://crates.io/crates/lettre, https://github.com/lettre/lettre, https://rustsec.org/packages/lettre.html | 2026-11-29 | 0.11.24 (2026-11-17), MSRV 1.85 | ADR 0001 en 0005: SMTP; ondergrens 0.11.24 vanwege RUSTSEC-2026-0560 t/m -0565 |
+| lettre | https://crates.io/crates/lettre, https://github.com/lettre/lettre, https://rustsec.org/packages/lettre.html | 2026-12-14 | 0.11.26, MSRV 1.85 | ADR 0001 en 0005: SMTP; ondergrens 0.11.26 vanwege RUSTSEC-2026-0560 t/m -0565 en RUSTSEC-2026-0665 t/m -0669 |
 | mail-send | https://crates.io/crates/mail-send | 2026-11-29 | 0.7.0 | ADR 0005: alternatief, niet gekozen |
 | mail-parser | https://crates.io/crates/mail-parser, https://github.com/stalwartlabs/mail-parser | 2026-11-29 | 1.0.2 (2026-11-23), MSRV 1.98 | MIME-parsing in `mailpilot-imap`; de code gebruikt 0.11.9, zie Afwijkingen |
 | mail-builder | https://crates.io/crates/mail-builder, https://github.com/stalwartlabs/mail-builder | 2026-11-29 | 2.0.1 (2026-11-02) | MIME-opbouw in `mailpilot-imap`; ondergrens 2.0.1 vanwege header-injectiefixes |
