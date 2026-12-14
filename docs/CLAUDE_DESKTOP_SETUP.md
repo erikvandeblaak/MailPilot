@@ -4,9 +4,8 @@ Met de extensie `mailpilot-<versie>-linux-x86_64.mcpb` kan de Claude-app (Claude
 MailPilot-tools gebruiken. Claude Desktop start MailPilot zelf als MCP-server (`mailpilot mcp`);
 er draait geen achtergronddienst.
 
-**Status:** de extensie is gebouwd en de MCP-server is lokaal getest (protocol en toollijst). Of
-Claude Desktop op Linux (beta) de extensie installeert en start, is nog niet in een echte sessie
-gecontroleerd. Zie [Wat getest is](#wat-getest-is).
+**Status:** de extensie installeert en start in Claude Desktop op Linux Mint; het gebruik van de
+tools in een gesprek is nog niet gecontroleerd. Zie [Wat getest is](#wat-getest-is).
 
 ## Hoe het werkt
 
@@ -106,6 +105,7 @@ U ziet de volledige inhoud en typt de code van 4 letters. Zonder die stap gebeur
 | `manifest.json` noemt precies de tools die de server aanbiedt, start `server/mailpilot mcp`, zelfde versie als de crate, geen `env` of `user_config` | geautomatiseerde test `mcpb_manifest_matches_server` (`crates/mailpilot-mcp/tests/protocol.rs`) |
 | Release-binary beantwoordt `initialize` en `tools/list` (36 tools) over stdio | handmatig, Linux Mint |
 | TLS-handshake en servergroet `mail.careervalue.nl:993` en `smtp.careervalue.nl:465` (zonder inloggen) | handmatig, geldig certificaat `*.careervalue.nl` |
-| Installeren en gebruiken in Claude Desktop (Linux-beta) | **nog niet geverifieerd** |
-| Echte mailbox lezen via MailPilot | **nog niet geverifieerd** |
+| Installeren en starten in Claude Desktop 19.9903.1 (Linux Mint): `initialize` + `tools/list` | live, 2026-12-14 |
+| IMAP- en SMTP-login met een echte mailbox (`mailpilot accounts test`) | live, 2026-12-14 |
+| Tools gebruiken in een Claude-gesprek (lezen, zoeken, concepten) | **nog niet geverifieerd** |
 | Windows en macOS | **niet beschikbaar** in deze versie van de extensie (alleen `linux`) |
