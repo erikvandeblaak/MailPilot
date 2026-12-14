@@ -1,5 +1,6 @@
 # Builds the Windows release packages into dist\:
 #   mailpilot-<version>-windows-x86_64.zip   (mailpilot.exe, mailpilot-gui.exe, install.ps1, LICENSE, README.md)
+#   mailpilot-<version>-windows-x86_64.mcpb  (Claude Desktop extension: manifest + mailpilot.exe)
 #   mailpilot-<version>-setup.exe            (NSIS installer, per user; only when NSIS 3 is installed)
 #   SHA256SUMS.txt                           (LF line endings, verifiable with `sha256sum -c`)
 # Local, UNSIGNED build. Requires Rust (MSVC toolchain). Version = [workspace.package] in Cargo.toml.
@@ -26,7 +27,7 @@ try {
     $dist = [IO.Path]::GetFullPath((Join-Path $root $OutDir))
     New-Item -ItemType Directory -Force $dist | Out-Null
     # Only this script's own output is replaced; other files in dist\ are left alone.
-    Remove-Item -Force (Join-Path $dist 'mailpilot-*-windows-x86_64.zip'), (Join-Path $dist 'mailpilot-*-setup.exe'), (Join-Path $dist 'SHA256SUMS.txt') -ErrorAction SilentlyContinue
+    Remove-Item -Force (Join-Path $dist 'mailpilot-*-windows-x86_64.zip'), (Join-Path $dist 'mailpilot-*-windows-x86_64.mcpb'), (Join-Path $dist 'mailpilot-*-setup.exe'), (Join-Path $dist 'SHA256SUMS.txt') -ErrorAction SilentlyContinue
 
     # --- zip
     $stage = Join-Path ([IO.Path]::GetTempPath()) ("mailpilot-pkg-" + [Guid]::NewGuid().ToString('N'))
@@ -40,6 +41,48 @@ try {
         Compress-Archive -Path $pkg -DestinationPath $zip -CompressionLevel Optimal
     } finally {
         Remove-Item -Recurse -Force $stage -ErrorAction SilentlyContinue
+    }
+
+    # --- Claude Desktop extension (MCPB): manifest.json + server/mailpilot.exe + icon + LICENSE/README.
+    # Contains only the MCP server; accounts, passwords and approvals stay in the regular
+    # installation of the same version (same config, database and Credential Manager entries).
+    $manifestSrc = Join-Path $root 'packaging\mcpb\manifest.windows.json'
+    $mversion = (Get-Content -Raw $manifestSrc | ConvertFrom-Json).version
+    if ($mversion -ne $version) { throw "version mismatch: manifest.windows.json has $mversion, Cargo.toml has $version" }
+    $mcpb = Join-Path $dist "$name.mcpb"
+    Remove-Item -Force $mcpb -ErrorAction SilentlyContinue
+    Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
+    # Explicit entry names with forward slashes (zip standard), independent of the .NET version.
+    $entries = [ordered]@{
+        'manifest.json'        = $manifestSrc
+        'server/mailpilot.exe' = $exe
+        'icon.png'             = (Join-Path $root 'packaging\linux\mailpilot.png')
+        'LICENSE'              = (Join-Path $root 'LICENSE')
+        'README.md'            = (Join-Path $root 'README.md')
+    }
+    $archive = [IO.Compression.ZipFile]::Open($mcpb, [IO.Compression.ZipArchiveMode]::Create)
+    try {
+        foreach ($e in $entries.GetEnumerator()) {
+            if (-not (Test-Path $e.Value)) { throw "missing: $($e.Value)" }
+            [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, $e.Value, $e.Key, [IO.Compression.CompressionLevel]::Optimal)
+        }
+    } finally {
+        $archive.Dispose()
+    }
+    # Self-check: the packed binary answers an MCP initialize, under a temporary MAILPILOT_HOME so
+    # the real profile is never touched.
+    $check = Join-Path ([IO.Path]::GetTempPath()) ("mailpilot-mcpb-" + [Guid]::NewGuid().ToString('N'))
+    $oldHome = $env:MAILPILOT_HOME
+    try {
+        [IO.Compression.ZipFile]::ExtractToDirectory($mcpb, (Join-Path $check 'x'))
+        $env:MAILPILOT_HOME = Join-Path $check 'home'
+        $init = '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"package-ps1","version":"0"}}}'
+        $reply = $init | & (Join-Path $check 'x\server\mailpilot.exe') mcp | Select-Object -First 1
+        $info = ($reply | ConvertFrom-Json).result.serverInfo
+        if ($info.name -ne 'mailpilot' -or $info.version -ne $version) { throw "MCP self-check failed: $reply" }
+    } finally {
+        $env:MAILPILOT_HOME = $oldHome
+        Remove-Item -Recurse -Force $check -ErrorAction SilentlyContinue
     }
 
     # --- installer (NSIS). The staged files are exactly what packaging\windows\mailpilot.nsi installs.

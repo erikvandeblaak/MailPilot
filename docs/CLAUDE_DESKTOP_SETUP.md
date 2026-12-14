@@ -1,4 +1,9 @@
-# MailPilot koppelen aan Claude Desktop (Linux)
+# MailPilot koppelen aan Claude Desktop (Linux en Windows)
+
+Windows: zie ook de korte handleiding voor collega's, [HANDLEIDING_COLLEGAS_WINDOWS.md](HANDLEIDING_COLLEGAS_WINDOWS.md).
+Het Windows-pakket `mailpilot-<versie>-windows-x86_64.mcpb` maakt `pwsh scripts/windows/package.ps1`
+(op Windows, MSVC-toolchain) of de workflow Release op GitHub; het manifest is
+`packaging/mcpb/manifest.windows.json`.
 
 Met de extensie `mailpilot-<versie>-linux-x86_64.mcpb` kan de Claude-app (Claude Desktop) de 36
 MailPilot-tools gebruiken. Claude Desktop start MailPilot zelf als MCP-server (`mailpilot mcp`);
@@ -110,4 +115,5 @@ U ziet de volledige inhoud en typt de code van 4 letters. Zonder die stap gebeur
 | IMAP- en SMTP-login met een echte mailbox (`mailpilot accounts test`) | live, 2026-12-14 |
 | Inbox lezen in een Claude-gesprek | live, 2026-12-14 (gebruiker) |
 | Voorstellen goedkeuren en verzenden | **nog niet geverifieerd** |
-| Windows en macOS | **niet beschikbaar** in deze versie van de extensie (alleen `linux`) |
+| Windows: manifest (`manifest.windows.json`) tegen de server getest; pakket via `package.ps1` | gebouwd en getest op Windows: **nog niet** |
+| macOS | **niet beschikbaar** |

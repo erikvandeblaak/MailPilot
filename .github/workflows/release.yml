@@ -71,11 +71,13 @@ jobs:
         run: |
           ./scripts/windows/package.ps1
           if (-not (Test-Path dist/mailpilot-*-setup.exe)) { throw 'setup.exe was not built (NSIS missing?)' }
+          if (-not (Test-Path dist/mailpilot-*-windows-x86_64.mcpb)) { throw 'Claude Desktop extension was not built' }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: package-windows
           path: |
             dist/*.zip
+            dist/*.mcpb
             dist/*-setup.exe
           if-no-files-found: error
 
@@ -109,12 +111,17 @@ jobs:
         run: |
           bash scripts/linux/package.sh
           ls dist/mailpilot_*_amd64.deb dist/mailpilot-gui_*_amd64.deb
+      - name: Claude Desktop extension (.mcpb)
+        run: |
+          bash scripts/linux/package-mcpb.sh
+          ls dist/mailpilot-*-linux-x86_64.mcpb
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: package-linux
           path: |
             dist/*.tar.gz
             dist/*.deb
+            dist/*.mcpb
           if-no-files-found: error
 
   checksums:
@@ -134,7 +141,7 @@ jobs:
         run: |
           mkdir release
           gh run download "$RUN_ID" --name package-windows --name package-linux --dir tmp
-          find tmp -type f \( -name '*.zip' -o -name '*.tar.gz' -o -name '*-setup.exe' -o -name '*.deb' \) -exec mv {} release/ \;
+          find tmp -type f \( -name '*.zip' -o -name '*.tar.gz' -o -name '*-setup.exe' -o -name '*.deb' -o -name '*.mcpb' \) -exec mv {} release/ \;
       - name: SHA256SUMS
         working-directory: release
         run: |

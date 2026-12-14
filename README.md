@@ -47,7 +47,7 @@ MailPilot is geen sandbox. Lees [SECURITY.md](SECURITY.md) voor wat wel en niet 
 | Installatiewizard (`mailpilot setup`) en diagnose (`mailpilot doctor`) | ja | deels | `doctor` handmatig gestart |
 | MCP-server op stdio met 36 tools (`mailpilot mcp`) | ja | ja (protocol en vijandige scenario's) | nee (niet in Claude Code of Codex) |
 | Koppeling met Claude Code en Codex (`mailpilot install claude\|codex`) | ja | deels | nee |
-| Extensie voor Claude Desktop op Linux (`.mcpb`, `scripts/linux/package-mcpb.sh`) | ja | manifest tegen de server getest | nee (niet in een echte Claude Desktop-sessie) |
+| Extensie voor Claude Desktop (`.mcpb`): Linux (`scripts/linux/package-mcpb.sh`) en Windows (`scripts/windows/package.ps1`) | ja | beide manifesten tegen de server getest | Linux: ja (Claude Desktop, inbox lezen); Windows: nee |
 | Goedkeuringsstroom met bevestigingscode (`mailpilot approvals`) | ja | ja | weigering binnen Claude Code handmatig gezien |
 | Beveiligingsmodi Observer, Draft en Approval | ja | ja | n.v.t. |
 | Beveiligingsmodus Automation | werkt nu als Approval; automatiseringsregels zijn **gepland** | ja (als Approval) | n.v.t. |

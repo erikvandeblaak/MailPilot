@@ -10,7 +10,12 @@ Eerste versie, in ontwikkeling. Er is nog geen release uitgebracht.
 
 ### Toegevoegd
 
-**Claude Desktop (Linux)**
+**Claude Desktop (Linux en Windows)**
+
+- Windows-extensie `mailpilot-<versie>-windows-x86_64.mcpb` (`packaging/mcpb/manifest.windows.json`),
+  gebouwd door `scripts/windows/package.ps1` met een MCP-zelftest; de workflow Release levert beide
+  `.mcpb`-pakketten. Handleiding voor collega's: `docs/HANDLEIDING_COLLEGAS_WINDOWS.md`. **Nog niet op
+  Windows gebouwd of getest.**
 
 - Extensie voor Claude Desktop (`.mcpb`, manifest 0.3, type binary) met `packaging/mcpb/manifest.json`
   en `scripts/linux/package-mcpb.sh`. De extensie bevat alleen `mailpilot mcp`, vraagt geen
