@@ -47,6 +47,7 @@ MailPilot is geen sandbox. Lees [SECURITY.md](SECURITY.md) voor wat wel en niet 
 | Installatiewizard (`mailpilot setup`) en diagnose (`mailpilot doctor`) | ja | deels | `doctor` handmatig gestart |
 | MCP-server op stdio met 36 tools (`mailpilot mcp`) | ja | ja (protocol en vijandige scenario's) | nee (niet in Claude Code of Codex) |
 | Koppeling met Claude Code en Codex (`mailpilot install claude\|codex`) | ja | deels | nee |
+| Extensie voor Claude Desktop op Linux (`.mcpb`, `scripts/linux/package-mcpb.sh`) | ja | manifest tegen de server getest | nee (niet in een echte Claude Desktop-sessie) |
 | Goedkeuringsstroom met bevestigingscode (`mailpilot approvals`) | ja | ja | weigering binnen Claude Code handmatig gezien |
 | Beveiligingsmodi Observer, Draft en Approval | ja | ja | n.v.t. |
 | Beveiligingsmodus Automation | werkt nu als Approval; automatiseringsregels zijn **gepland** | ja (als Approval) | n.v.t. |
@@ -308,6 +309,18 @@ claude mcp add --scope user mailpilot -- <volledig pad naar mailpilot> mcp
 Controleer daarna met `claude mcp list` of met `/mcp` in Claude Code. Details en de handmatige
 variant: [docs/CLAUDE_CODE_SETUP.md](docs/CLAUDE_CODE_SETUP.md).
 
+## Claude Desktop (Linux)
+
+```
+scripts/linux/package-mcpb.sh
+```
+
+Dit maakt `dist/mailpilot-<versie>-linux-x86_64.mcpb`, een extensie voor de Claude-app. Installeer
+die in Claude Desktop via **Instellingen → Extensions → Advanced settings → Install Extension…**.
+De extensie bevat alleen de MCP-server; accounts, wachtwoorden en goedkeuringen blijven in de gewone
+MailPilot-installatie van dezelfde versie. Nog niet in een echte Claude Desktop-sessie geverifieerd.
+Details: [docs/CLAUDE_DESKTOP_SETUP.md](docs/CLAUDE_DESKTOP_SETUP.md).
+
 ## Codex
 
 ```
@@ -418,7 +431,7 @@ Begin met `mailpilot doctor`. Veelvoorkomende meldingen en oplossingen staan in
 | [docs/USER_GUIDE.md](docs/USER_GUIDE.md) | handleiding voor beginners, alle opdrachten |
 | [docs/INSTALLATION_WINDOWS.md](docs/INSTALLATION_WINDOWS.md), [docs/INSTALLATION_LINUX.md](docs/INSTALLATION_LINUX.md) | installatie |
 | [docs/PROTAGONIST_SETUP.md](docs/PROTAGONIST_SETUP.md), [docs/GMAIL_SETUP.md](docs/GMAIL_SETUP.md) | accounts |
-| [docs/CLAUDE_CODE_SETUP.md](docs/CLAUDE_CODE_SETUP.md), [docs/CODEX_SETUP.md](docs/CODEX_SETUP.md) | AI-koppelingen |
+| [docs/CLAUDE_CODE_SETUP.md](docs/CLAUDE_CODE_SETUP.md), [docs/CLAUDE_DESKTOP_SETUP.md](docs/CLAUDE_DESKTOP_SETUP.md), [docs/CODEX_SETUP.md](docs/CODEX_SETUP.md) | AI-koppelingen |
 | [docs/MCP_TOOLS.md](docs/MCP_TOOLS.md) | alle 36 MCP-tools |
 | [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) | foutmeldingen en oplossingen |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | crates, gegevensstromen, goedkeuringsstroom |

@@ -420,3 +420,64 @@ async fn metadata_only_does_not_leak_quoted_bodies_via_drafts() {
     let drafts = c.call("mail_drafts", json!({})).await.to_string();
     assert!(!drafts.contains("VERTROUWELIJKE"));
 }
+
+/// The Claude Desktop extension manifest (packaging/mcpb/manifest.json) must list exactly the
+/// tools the server offers, start `mailpilot mcp` from the bundle, carry the crate version and
+/// pass no secrets or settings through the environment.
+#[tokio::test]
+async fn mcpb_manifest_matches_server() {
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../packaging/mcpb/manifest.json"
+    );
+    let text = std::fs::read_to_string(path).unwrap_or_default();
+    let m: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
+    assert!(m.is_object(), "{path} missing or not valid JSON");
+    assert_eq!(m["manifest_version"], "0.3");
+    assert_eq!(m["name"], "mailpilot");
+    assert_eq!(m["version"], env!("CARGO_PKG_VERSION"), "manifest version");
+    let server = &m["server"];
+    assert_eq!(server["type"], "binary");
+    assert_eq!(server["entry_point"], "server/mailpilot");
+    assert_eq!(
+        server["mcp_config"]["command"],
+        "${__dirname}/server/mailpilot"
+    );
+    assert_eq!(server["mcp_config"]["args"], json!(["mcp"]));
+    assert_eq!(
+        server["mcp_config"]["env"],
+        json!({}),
+        "no env in the manifest"
+    );
+    assert!(
+        m.get("user_config").is_none(),
+        "passwords never go through the extension"
+    );
+
+    let manifest_tools = m["tools"].as_array().cloned().unwrap_or_default();
+    let mut listed: Vec<String> = manifest_tools
+        .iter()
+        .filter_map(|t| t["name"].as_str().map(str::to_owned))
+        .collect();
+    assert_eq!(listed.len(), manifest_tools.len(), "tool without a name");
+    for t in &manifest_tools {
+        assert!(
+            t["description"].as_str().is_some_and(|d| d.len() > 10),
+            "{t}: description"
+        );
+    }
+
+    let mut c = Client::start(SecurityMode::Approval).await;
+    let r = c.request("tools/list", json!({})).await;
+    let mut served: Vec<String> = r["result"]["tools"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|t| t["name"].as_str().map(str::to_owned))
+        .collect();
+    listed.sort();
+    served.sort();
+    assert_eq!(listed, served, "manifest tools differ from the server");
+    assert_eq!(listed.len(), EXPECTED_TOOLS.len());
+}

@@ -152,6 +152,17 @@ pub struct App {
 }
 
 impl App {
+    /// Interface for every service call: `Tui` only for a trusted dashboard. Otherwise `Cli`,
+    /// so the privacy profile applies and the service refuses approvals and setting changes
+    /// itself, not only this UI.
+    pub fn iface(&self) -> Interface {
+        if self.trusted {
+            Interface::Tui
+        } else {
+            Interface::Cli
+        }
+    }
+
     pub fn new(svc: Arc<MailService>, rt: tokio::runtime::Handle, trusted: bool) -> Self {
         let (tx, rx) = channel();
         let ascii = svc.config().application.ascii;
@@ -236,9 +247,12 @@ impl App {
                 .map(|a| (a.id.to_string(), None))
                 .collect();
         }
-        self.drafts = self.svc.drafts(None, 200).unwrap_or_default();
+        self.drafts = self
+            .svc
+            .drafts_for(None, 200, self.iface())
+            .unwrap_or_default();
         self.drafts_sel = self.drafts_sel.min(self.drafts.len().saturating_sub(1));
-        self.actions = self.svc.pending(200).unwrap_or_default();
+        self.actions = self.svc.pending_for(200, self.iface()).unwrap_or_default();
         self.actions_sel = self.actions_sel.min(self.actions.len().saturating_sub(1));
         self.last_sync = self
             .accounts
@@ -247,11 +261,16 @@ impl App {
             .max();
         let svc = self.svc.clone();
         let filter = self.account_filter.clone();
+        let iface = self.iface();
         self.spawn(async move {
             Job::Analysis {
-                followups: svc.followups(filter.as_ref(), 100).unwrap_or_default(),
-                unanswered: svc.unanswered(filter.as_ref(), 7, 50).unwrap_or_default(),
-                stats: svc.statistics(filter.as_ref(), 14).ok(),
+                followups: svc
+                    .followups_for(filter.as_ref(), 100, iface)
+                    .unwrap_or_default(),
+                unanswered: svc
+                    .unanswered_for(filter.as_ref(), 7, 50, iface)
+                    .unwrap_or_default(),
+                stats: svc.statistics_for(filter.as_ref(), 14, iface).ok(),
                 security: svc.security_status().ok(),
             }
         });
@@ -265,7 +284,8 @@ impl App {
             limit: 100,
             ..Default::default()
         };
-        self.spawn(async move { Job::Inbox(svc.list(filter.as_ref(), &q, Interface::Tui).await) });
+        let iface = self.iface();
+        self.spawn(async move { Job::Inbox(svc.list(filter.as_ref(), &q, iface).await) });
     }
 
     pub fn sync(&mut self) {
@@ -418,7 +438,8 @@ impl App {
         self.screen = Screen::Detail;
         self.detail = None;
         let svc = self.svc.clone();
-        self.spawn(async move { Job::Detail(svc.read(&key, Interface::Tui).await) });
+        let iface = self.iface();
+        self.spawn(async move { Job::Detail(svc.read(&key, iface).await) });
     }
 
     fn open_compose(&mut self, d: Option<LocalDraft>) {
@@ -486,7 +507,7 @@ impl App {
                     subject: Some(c.subject.text()),
                     body: Some(c.body.text()),
                 },
-                Interface::Tui,
+                self.iface(),
             ),
             None => self.svc.create_draft(
                 &c.account,
@@ -497,7 +518,7 @@ impl App {
                     subject: c.subject.text(),
                     body: c.body.text(),
                 },
-                Interface::Tui,
+                self.iface(),
             ),
         }
     }
@@ -507,14 +528,9 @@ impl App {
             self.notify("Selecteer eerst een bericht.", Level::Warn);
             return;
         };
-        let r = self.svc.prepare_mailbox(
-            kind,
-            vec![key],
-            None,
-            (vec![], vec![]),
-            None,
-            Interface::Tui,
-        );
+        let r =
+            self.svc
+                .prepare_mailbox(kind, vec![key], None, (vec![], vec![]), None, self.iface());
         self.tx.send(Job::Prepared(r)).ok();
         self.busy += 1;
     }
@@ -720,14 +736,14 @@ impl App {
                 }
                 KeyCode::Char('v') | KeyCode::Char('V') => {
                     if let Some(d) = self.drafts.get(self.drafts_sel) {
-                        let r = self.svc.prepare_send(&d.id, None, Interface::Tui);
+                        let r = self.svc.prepare_send(&d.id, None, self.iface());
                         self.tx.send(Job::Prepared(r)).ok();
                         self.busy += 1;
                     }
                 }
                 KeyCode::Delete => {
                     if let Some(d) = self.drafts.get(self.drafts_sel).cloned() {
-                        match self.svc.delete_draft(&d.id, Interface::Tui) {
+                        match self.svc.delete_draft(&d.id, self.iface()) {
                             Ok(()) => self.notify("Lokaal concept verwijderd.", Level::Ok),
                             Err(e) => self.err(&e),
                         }
@@ -752,7 +768,7 @@ impl App {
                     if let Some(a) = self.actions.get(self.actions_sel).cloned() {
                         match self
                             .check_trusted("Afwijzen")
-                            .and_then(|_| self.svc.reject(&a.id, Interface::Tui))
+                            .and_then(|_| self.svc.reject(&a.id, self.iface()))
                         {
                             Ok(()) => self.notify("Actie afgewezen.", Level::Ok),
                             Err(e) => self.err(&e),
@@ -762,7 +778,7 @@ impl App {
                 }
                 KeyCode::Char('x') | KeyCode::Char('X') => {
                     if let Some(a) = self.actions.get(self.actions_sel).cloned() {
-                        match self.svc.cancel(&a.id, Interface::Tui) {
+                        match self.svc.cancel(&a.id, self.iface()) {
                             Ok(()) => self.notify("Actie geannuleerd.", Level::Ok),
                             Err(e) => self.err(&e),
                         }
@@ -828,9 +844,10 @@ impl App {
                 if let Some(key) = self.selected_message() {
                     let svc = self.svc.clone();
                     let all = k.code == KeyCode::Char('R');
-                    self.spawn(async move {
-                        Job::DraftCreated(svc.reply(&key, "", all, Interface::Tui).await)
-                    });
+                    let iface = self.iface();
+                    self.spawn(
+                        async move { Job::DraftCreated(svc.reply(&key, "", all, iface).await) },
+                    );
                 }
             }
             KeyCode::Char('f') | KeyCode::Char('F') => {
@@ -980,11 +997,9 @@ impl App {
                     if input.text().trim().to_uppercase() == code {
                         let svc = self.svc.clone();
                         self.notify("Goedgekeurd; wordt uitgevoerd…", Level::Info);
+                        let iface = self.iface();
                         self.spawn(async move {
-                            Job::Executed(
-                                svc.approve_and_execute(&action_id, &hash, Interface::Tui)
-                                    .await,
-                            )
+                            Job::Executed(svc.approve_and_execute(&action_id, &hash, iface).await)
                         });
                     } else {
                         self.notify("Code onjuist; niet goedgekeurd.", Level::Warn);
@@ -1011,9 +1026,10 @@ impl App {
                         let mut cfg = self.svc.config();
                         cfg.security.mode = mode;
                         let svc = self.svc.clone();
+                        let iface = self.iface();
                         self.spawn(async move {
                             Job::Config(
-                                svc.save_config(cfg, Interface::Tui)
+                                svc.save_config(cfg, iface)
                                     .await
                                     .map(|_| format!("Beveiligingsmodus: {}", mode.label_nl())),
                             )
@@ -1051,9 +1067,10 @@ impl App {
                         let mut cfg = self.svc.config();
                         cfg.privacy.profile = profile;
                         let svc = self.svc.clone();
+                        let iface = self.iface();
                         self.spawn(async move {
                             Job::Config(
-                                svc.save_config(cfg, Interface::Tui)
+                                svc.save_config(cfg, iface)
                                     .await
                                     .map(|_| format!("Privacyprofiel: {}", profile.label_nl())),
                             )
@@ -1081,8 +1098,9 @@ impl App {
                         .filter(|s| !s.is_empty())
                         .collect();
                     let svc = self.svc.clone();
+                    let iface = self.iface();
                     self.spawn(async move {
-                        Job::DraftCreated(svc.forward(&key, &rcpt, "", Interface::Tui).await)
+                        Job::DraftCreated(svc.forward(&key, &rcpt, "", iface).await)
                     });
                 }
                 _ => {
@@ -1106,7 +1124,7 @@ impl App {
                     },
                     KeyCode::Char('v') if ctrl => match self.save_compose(&c) {
                         Ok(d) => {
-                            let r = self.svc.prepare_send(&d.id, None, Interface::Tui);
+                            let r = self.svc.prepare_send(&d.id, None, self.iface());
                             self.tx.send(Job::Prepared(r)).ok();
                             self.busy += 1;
                             return;

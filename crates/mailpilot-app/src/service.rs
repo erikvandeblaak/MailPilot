@@ -1311,6 +1311,26 @@ impl MailService {
         })
     }
 
+    /// Pending actions as `iface` may see them: hidden accounts removed and send bodies masked
+    /// for untrusted interfaces (same rules as [`Self::action_view_for`]).
+    pub fn pending_for(&self, limit: u32, iface: Interface) -> Result<Vec<PendingAction>> {
+        let all = self.pending(limit)?;
+        if iface.trusted_view() {
+            return Ok(all);
+        }
+        Ok(all
+            .into_iter()
+            .filter(|a| self.ai_metadata_allowed(&a.account))
+            .map(|a| {
+                if self.ai_body_allowed(&a.account) {
+                    a
+                } else {
+                    views::action_without_body(&a)
+                }
+            })
+            .collect())
+    }
+
     pub fn pending(&self, limit: u32) -> Result<Vec<PendingAction>> {
         let _ = self.with_store(|s| s.expire_due(Timestamp::now()));
         self.with_store(|s| {

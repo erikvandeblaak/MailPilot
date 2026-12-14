@@ -10,6 +10,15 @@ Eerste versie, in ontwikkeling. Er is nog geen release uitgebracht.
 
 ### Toegevoegd
 
+**Claude Desktop (Linux)**
+
+- Extensie voor Claude Desktop (`.mcpb`, manifest 0.3, type binary) met `packaging/mcpb/manifest.json`
+  en `scripts/linux/package-mcpb.sh`. De extensie bevat alleen `mailpilot mcp`, vraagt geen
+  wachtwoord of instellingen en gebruikt de configuratie, database en sleutelbos van de gewone
+  installatie. Een test controleert dat het manifest precies de tools van de server noemt.
+  Handleiding: `docs/CLAUDE_DESKTOP_SETUP.md`. **Nog niet in een echte Claude Desktop-sessie
+  geverifieerd.**
+
 **Accounts en verbindingen**
 
 - IMAP/SMTP-accounts (als eerste Protagonist): mappen, berichtenlijsten, zoeken, berichten lezen,
@@ -121,6 +130,15 @@ Eerste versie, in ontwikkeling. Er is nog geen release uitgebracht.
 
 - README, gebruikershandleiding, installatie-, koppelings- en probleemoplossingsgidsen,
   MCP-toolreferentie, architectuur, beveiligingsarchitectuur, dreigingsmodel, bronnen en ADR's.
+
+### Beveiliging
+
+- Het terminaldashboard buiten een vertrouwde terminal (bijvoorbeeld gestart in een AI-agent)
+  gebruikte voor alle serviceaanroepen `Interface::Tui`. Alleen de interface zelf blokkeerde
+  goedkeuren; het privacyprofiel gold niet. Nu gebruikt zo'n dashboard `Interface::Cli`: het
+  privacyprofiel geldt (ook voor concepten, acties, opvolging en statistieken via de `*_for`-functies
+  en het nieuwe `MailService::pending_for`) en de service weigert zelf goedkeuren, afwijzen en
+  instellingen wijzigen.
 
 ### Nog niet geverifieerd
 
