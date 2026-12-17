@@ -68,6 +68,7 @@ jobs:
       - name: Keychain round trip
         run: cargo test -p mailpilot-app os_keyring_roundtrip -- --ignored
       - name: Desktop app self-tests (real WKWebView)
+        shell: bash # with pipefail, for the pipe to tee
         run: |
           cargo build -p mailpilot-gui --features selftest
           status=0
@@ -76,6 +77,11 @@ jobs:
             MAILPILOT_HOME="$RUNNER_TEMP/selftest$t" \
               perl -e 'alarm 180; exec @ARGV' target/debug/mailpilot-gui "$t" || status=1
           done
+          echo "== --selftest-ui, started by an AI agent (limited mode: reads only)"
+          CLAUDECODE=1 MAILPILOT_HOME="$RUNNER_TEMP/selftest-limited" \
+            perl -e 'alarm 180; exec @ARGV' target/debug/mailpilot-gui --selftest-ui \
+            | tee "$RUNNER_TEMP/limited.json" || status=1
+          grep -q '"trusted": false' "$RUNNER_TEMP/limited.json" || status=1
           exit $status
       - name: Package (pkg + Claude Desktop extension)
         run: bash scripts/macos/package.sh
