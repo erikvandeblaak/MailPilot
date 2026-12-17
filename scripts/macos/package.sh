@@ -18,6 +18,7 @@
 #
 # Written for the bash 3.2 that macOS ships.
 set -euo pipefail
+umask 022 # the installer applies the modes of the payload folders, also to /private/etc
 [ "$(uname -s)" = "Darwin" ] || { echo "this script only runs on macOS" >&2; exit 1; }
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 out="${1:-$root/dist}"

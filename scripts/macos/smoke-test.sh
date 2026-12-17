@@ -120,15 +120,19 @@ limit 25 "$ext/mailpilot" accounts list > "$ext/other.txt" 2>&1 &
 other=$!
 sleep 10
 screencapture -x "$shots/keychain-prompt.png" || echo "no screenshot"
-if wait "$other"; then
-    cat "$ext/other.txt"
-    grep -q "$no_password" "$ext/other.txt" || fail "another program read the password without a prompt"
-else
-    echo "macOS asked and nobody answered"
-fi
+rc=0
+wait "$other" || rc=$?
+cat "$ext/other.txt"
+case "$rc" in
+    0) grep -q "$no_password" "$ext/other.txt" || fail "another program read the password without a prompt" ;;
+    142) echo "stopped by our time limit while waiting: macOS asked and nobody answered" ;; # 128 + SIGALRM
+    *) fail "the other program stopped for another reason (exit $rc)" ;;
+esac
+# It does run: without a saved account there is nothing to ask for.
+MAILPILOT_HOME="$ext/empty" limit 20 "$ext/mailpilot" accounts list || fail "the re-signed program does not run"
 
 step "Same steps as the uninstall instructions"
-"$found" accounts list
+limit 20 "$found" accounts list
 sudo rm -rf "$app" /etc/paths.d/mailpilot
 sudo pkgutil --forget nl.vandeblaak.mailpilot.pkg
 echo

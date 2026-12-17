@@ -18,8 +18,8 @@ Eerste versie, in ontwikkeling. Er is nog geen release uitgebracht.
   tests, een proef met de sleutelhanger, de zelftests van de app en een installatie van het pakket; de
   workflow Release levert de bestanden mee. Handleiding: `docs/HANDLEIDING_COLLEGAS_MACOS.md`. **Nog niet
   met Claude Desktop op een Mac getest.**
-- De wachtwoordvraag in de terminal verschijnt pas als het meelezen op het scherm uit staat (alle
-  platforms); wie heel snel typte, kon het begin van het wachtwoord zien.
+- De wachtwoordvraag in de terminal verschijnt pas als het meelezen op het scherm uit staat (Linux
+  en macOS); wie meteen begon te typen, kon het begin van het wachtwoord zien.
 - `DYLD_*`-variabelen zetten de app in beperkte modus, net als `LD_PRELOAD` op Linux.
 
 **Claude Desktop (Linux en Windows)**

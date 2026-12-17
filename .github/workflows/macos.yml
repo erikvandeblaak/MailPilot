@@ -75,8 +75,11 @@ jobs:
           for t in --selftest --selftest-ui; do
             echo "== $t"
             MAILPILOT_HOME="$RUNNER_TEMP/selftest$t" \
-              perl -e 'alarm 180; exec @ARGV' target/debug/mailpilot-gui "$t" || status=1
+              perl -e 'alarm 180; exec @ARGV' target/debug/mailpilot-gui "$t" \
+              | tee "$RUNNER_TEMP/full.json" || status=1
           done
+          # The report adapts to the mode, so the mode itself is checked too.
+          grep -q '"trusted": true' "$RUNNER_TEMP/full.json" || status=1
           echo "== --selftest-ui, started by an AI agent (limited mode: reads only)"
           CLAUDECODE=1 MAILPILOT_HOME="$RUNNER_TEMP/selftest-limited" \
             perl -e 'alarm 180; exec @ARGV' target/debug/mailpilot-gui --selftest-ui \
