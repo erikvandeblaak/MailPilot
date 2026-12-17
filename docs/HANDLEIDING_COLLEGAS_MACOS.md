@@ -41,9 +41,19 @@ MailPilot staat daarna in de map **Programma's**.
 |---|---|
 | E-mailadres | uwnaam@careervalue.nl |
 | Wachtwoord | uw mailwachtwoord |
-| IMAP-server | `mail.careervalue.nl` (poort 993, SSL/TLS) |
+| IMAP-server | `mail.careervalue.nl` |
+| Uw naam | uw voor- en achternaam, zoals ontvangers die zien |
+
+Klik daarna op **Meer instellingen** en pas deze vier vakjes aan; de rest laat u staan:
+
+| Veld | Waarde |
+|---|---|
+| Account-id | `careervalue` (in plaats van `protagonist`) |
+| Weergavenaam | CareerValue |
 | SMTP-server | `smtp.careervalue.nl` |
 | SMTP-poort | **465** (de beveiliging springt dan vanzelf op SSL/TLS) |
+
+Klik op **Toevoegen en testen**. Er wordt niets verzonden.
 
 **Of in de terminal:** open een **nieuw** venster van de app **Terminal** (niet binnen Claude) en plak,
 met uw eigen adres en naam:
@@ -80,7 +90,7 @@ toestemming krijgen. Voegde u de mailbox toe met de app, dan vraagt macOS dat du
 Terminal uw mail leest; voegde u haar toe in de Terminal, dan vraagt macOS het bij de app.
 
 Controleer dat de melding over **MailPilot** of **mailpilot** gaat, typ het **inlogwachtwoord van uw
-Mac** (niet uw mailwachtwoord) en klik **Sta altijd toe**. Met alleen "Sta toe" komt de vraag steeds
+Mac** (niet uw mailwachtwoord) en klik **Sta altijd toe** (Engels: *Always Allow*). Met alleen "Sta toe" komt de vraag steeds
 terug. Na elke update van MailPilot vraagt macOS het opnieuw; dat is normaal. Vraagt macOS het op een
 ander moment, voor een programma dat u niet kent, kies dan **Weiger**.
 
