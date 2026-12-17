@@ -389,7 +389,7 @@
       const copy = el('button', { cls: 'btn', text: 'Kopiëren', title: 'Adres kopiëren', attrs: { type: 'button' } });
       copy.addEventListener('click', async () => {
         try { await navigator.clipboard.writeText(l.url); status('Adres gekopieerd.'); }
-        catch { status('Kopiëren lukte niet. Selecteer het adres en druk op Ctrl+C.', true); }
+        catch { status('Kopiëren lukte niet. Selecteer het adres en druk op Ctrl+C (Mac: Cmd+C).', true); }
       });
       ul.appendChild(el('li', {}, what, open, copy));
     });
@@ -666,11 +666,12 @@
       || e.target instanceof HTMLSelectElement;
   }
   document.addEventListener('keydown', (e) => {
-    if (e.ctrlKey && (e.key === '+' || e.key === '=')) { e.preventDefault(); setScale(scale + 0.1); return; }
-    if (e.ctrlKey && e.key === '-') { e.preventDefault(); setScale(scale - 0.1); return; }
-    if (e.ctrlKey && e.key === '0') { e.preventDefault(); setScale(1); return; }
+    const mod = e.ctrlKey || e.metaKey; // Cmd on a Mac
+    if (mod && (e.key === '+' || e.key === '=')) { e.preventDefault(); setScale(scale + 0.1); return; }
+    if (mod && e.key === '-') { e.preventDefault(); setScale(scale - 0.1); return; }
+    if (mod && e.key === '0') { e.preventDefault(); setScale(1); return; }
     // Block reload and print: the app has no reason for them.
-    if ((e.ctrlKey && (e.key === 'r' || e.key === 'p')) || e.key === 'F5') { e.preventDefault(); return; }
+    if ((mod && (e.key === 'r' || e.key === 'p')) || e.key === 'F5') { e.preventDefault(); return; }
     // While the link confirmation is open, no shortcut may act behind it.
     if (!$('link-confirm').hidden) {
       if (e.key === 'Escape') { e.preventDefault(); closeLinkConfirm(); }

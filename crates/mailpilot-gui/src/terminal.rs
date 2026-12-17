@@ -60,6 +60,9 @@ pub fn open_approvals() -> std::io::Result<()> {
 #[cfg(target_os = "macos")]
 const APPROVALS_SCRIPT: &str = "../Resources/goedkeuren.command";
 
+#[cfg(target_os = "macos")]
+const TERMINAL_APP: &str = "/System/Applications/Utilities/Terminal.app";
+
 /// macOS: hand the bundled script to Terminal.app through `/usr/bin/open`. No AppleScript, so
 /// no "wants to control Terminal" permission, and nothing is interpolated into a script.
 /// Terminal starts with the user's own environment, not with this program's: an isolated
@@ -79,7 +82,7 @@ pub fn open_approvals() -> std::io::Result<()> {
         .canonicalize()
         .map_err(|_| not_found())?;
     let status = Command::new("/usr/bin/open")
-        .args(["-b", "com.apple.Terminal"])
+        .args(["-a", TERMINAL_APP])
         .arg(&script)
         .status()?;
     if status.success() {
@@ -104,4 +107,15 @@ pub fn open_approvals() -> std::io::Result<()> {
         .arg(&cli)
         .spawn()
         .map(|_| ())
+}
+
+#[cfg(all(test, target_os = "macos"))]
+mod tests {
+    /// Really opens Terminal.app. scripts/macos/smoke-test.sh runs this test program from inside
+    /// the installed app bundle, because the paths are relative to the running program.
+    #[test]
+    #[ignore = "opens a Terminal window; must run from inside MailPilot.app"]
+    fn opens_the_bundled_approval_script() {
+        super::open_approvals().unwrap_or_else(|e| panic!("{e}"));
+    }
 }

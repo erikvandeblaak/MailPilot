@@ -13,7 +13,8 @@
 # ad-hoc signature (Apple Silicon refuses to run unsigned code) with the hardened runtime, which
 # blocks library injection (DYLD_*). The extension contains byte for byte the same `mailpilot` as
 # the app: macOS ties keychain access to the program's code hash, so a password saved by the
-# terminal client can be read by the extension without another keychain prompt.
+# terminal client can be read by the extension without another keychain prompt
+# (measured by smoke-test.sh).
 #
 # Written for the bash 3.2 that macOS ships.
 set -euo pipefail
@@ -79,6 +80,9 @@ codesign --force --sign - --options runtime --timestamp=none "$app"
 codesign --verify --deep --strict --verbose=2 "$app"
 
 # --- installer
+# The installer applies the modes in the payload to folders that already exist:
+# /Applications must stay writable for administrators.
+chmod 0775 "$pkgroot/Applications"
 mkdir -p "$pkgroot/private/etc/paths.d"
 echo "/Applications/MailPilot.app/Contents/MacOS" > "$pkgroot/private/etc/paths.d/mailpilot"
 chmod 0644 "$pkgroot/private/etc/paths.d/mailpilot"

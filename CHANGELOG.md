@@ -10,6 +10,16 @@ Eerste versie, in ontwikkeling. Er is nog geen release uitgebracht.
 
 ### Toegevoegd
 
+**macOS 12+ (Apple Silicon en Intel)**
+
+- Installatiepakket `mailpilot-<versie>-macos-universal.pkg` (app in Programma's, `mailpilot` in de
+  Terminal) en Claude Desktop-extensie `mailpilot-<versie>-macos-universal.mcpb`, gebouwd door
+  `scripts/macos/package.sh`. Niet door Apple ondertekend. De workflow macOS draait op een echte Mac alle
+  tests, een proef met de sleutelhanger, de zelftests van de app en een installatie van het pakket; de
+  workflow Release levert de bestanden mee. Handleiding: `docs/HANDLEIDING_COLLEGAS_MACOS.md`. **Nog niet
+  met Claude Desktop op een Mac getest.**
+- `DYLD_*`-variabelen zetten de app in beperkte modus, net als `LD_PRELOAD` op Linux.
+
 **Claude Desktop (Linux en Windows)**
 
 - Windows-extensie `mailpilot-<versie>-windows-x86_64.mcpb` (`packaging/mcpb/manifest.windows.json`),

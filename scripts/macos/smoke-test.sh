@@ -3,6 +3,8 @@
 # throw-away macOS runner of .github/workflows/macos.yml: it uses sudo, the real profile
 # (~/Library/Application Support) and the real login keychain, with fictitious data.
 # Usage: scripts/macos/smoke-test.sh <dist directory> <screenshot directory>
+# Not covered here: Gatekeeper on a downloaded (quarantined) file, Claude Desktop itself, and a
+# person answering the keychain prompt.
 set -euo pipefail
 [ "${GITHUB_ACTIONS:-}" = "true" ] || { echo "refused: only on a GitHub Actions runner" >&2; exit 1; }
 dist="$(cd "$1" && pwd)"
@@ -17,7 +19,12 @@ fail() { echo "FAILED: $*" >&2; exit 1; }
 limit() { perl -e 'alarm shift; exec @ARGV' "$@"; }
 
 step "Install the package"
+folders() { stat -f '%N %Su:%Sg %Lp' / /Applications /private /private/etc /etc/paths.d; }
+before="$(folders)"
 sudo installer -pkg "$dist"/mailpilot-*-macos-universal.pkg -target /
+after="$(folders)"
+echo "$after"
+[ "$before" = "$after" ] || fail "the installer changed existing folders; before: $before"
 codesign --verify --deep --strict "$app"
 [ "$(stat -f '%Su:%Sg' "$app/Contents/MacOS/mailpilot")" = "root:wheel" ] || fail "owner of the app"
 [ "$(stat -f '%Su:%Sg %Lp' /etc/paths.d/mailpilot)" = "root:wheel 644" ] || fail "owner of the PATH entry"
@@ -53,28 +60,29 @@ EXPECT
 if grep -rq "fictief-wachtwoord" "$profile"; then fail "password in a file"; fi
 security find-generic-password -s MailPilot -a proef/imap-password >/dev/null || fail "not in the keychain"
 
-step "The extension reads that password without a keychain prompt"
+step "The extension answers Claude Desktop's requests"
 ext="$(mktemp -d)"
 unzip -q "$dist"/mailpilot-*-macos-universal.mcpb -d "$ext"
-# Without a readable password the status is a password or keychain error (or the prompt hangs
-# until the limit); with it, MailPilot gets as far as the refused connection.
 {
     printf '%s\n' \
         '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"smoke","version":"0"}}}' \
         '{"jsonrpc":"2.0","method":"notifications/initialized"}' \
         '{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}' \
-        '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"mail_accounts","arguments":{}}}' \
-        '{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"mail_account_status","arguments":{"account":"proef"}}}'
-    sleep 25
+        '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"mail_accounts","arguments":{}}}'
+    sleep 5
 } | limit 60 "$ext/server/mailpilot" mcp > "$ext/out.jsonl" || true
 cat "$ext/out.jsonl" | cut -c1-600
 jq -es 'map(select(.id == 2))[0].result.tools | length == 36' "$ext/out.jsonl" >/dev/null || fail "tools/list"
 jq -es 'map(select(.id == 3))[0] | tostring | contains("proef@example.org")' "$ext/out.jsonl" >/dev/null || fail "mail_accounts"
-status="$(jq -rs 'map(select(.id == 4))[0] | tostring' "$ext/out.jsonl")"
-[ "$status" != "null" ] || fail "no answer to mail_account_status (keychain prompt?)"
-if printf '%s' "$status" | grep -qiE 'wachtwoord|sleutel|beveiligde opslag|credential'; then
-    fail "the extension cannot read the password: $status"
-fi
+
+step "The extension's program reads the saved password without a keychain prompt"
+# `accounts list` reads the password of every account and says so when it cannot. An unanswered
+# prompt ends at the limit, which is a failure too.
+no_password="geen wachtwoord opgeslagen"
+list="$(limit 20 "$ext/server/mailpilot" accounts list)" || fail "no answer (keychain prompt?)"
+echo "$list"
+case "$list" in *proef@example.org*) ;; *) fail "account missing" ;; esac
+case "$list" in *"$no_password"*) fail "the extension cannot read the password" ;; esac
 
 step "The app starts from Finder and stays open"
 open "$app"
@@ -83,10 +91,18 @@ pgrep -f "$app/Contents/MacOS/mailpilot-gui" || fail "the app is not running"
 screencapture -x "$shots/app.png" || echo "no screenshot"
 open "$app"
 sleep 3
-[ "$(pgrep -f "$app/Contents/MacOS/mailpilot-gui" | wc -l | tr -d ' ')" = "1" ] || fail "second copy of the app"
+[ "$(pgrep -f "$app/Contents/MacOS/mailpilot-gui" | wc -l | tr -d ' ')" = "1" ] || fail "opening twice starts a second copy"
+pkill -f "$app/Contents/MacOS/mailpilot-gui"
+echo "Window state kept by macOS outside our folder (information):"
+ls -la "$HOME/Library/Saved Application State/" 2>/dev/null | grep -i mailpilot || echo "none"
 
-step "The approval script opens in Terminal"
-/usr/bin/open -b com.apple.Terminal "$app/Contents/Resources/goedkeuren.command"
+step "The app's own code opens the approval script in Terminal"
+# The real function (terminal.rs), run from inside the installed bundle.
+test_bin="$(cargo test -p mailpilot-gui --no-run --message-format=json 2>/dev/null \
+    | jq -r 'select(.target.name == "mailpilot-gui" and .profile.test == true) | .executable // empty' | head -n 1)"
+[ -x "$test_bin" ] || fail "test program not found"
+sudo install -m 0755 "$test_bin" "$app/Contents/MacOS/smoke-terminal"
+"$app/Contents/MacOS/smoke-terminal" --ignored --exact terminal::tests::opens_the_bundled_approval_script
 for _ in 1 2 3 4 5 6 7 8 9 10; do
     sleep 2
     pgrep -f "Resources/goedkeuren.command" >/dev/null && break
@@ -94,7 +110,22 @@ done
 pgrep -f "Resources/goedkeuren.command" || fail "Terminal does not run the approval script"
 sleep 3
 screencapture -x "$shots/terminal.png" || echo "no screenshot"
-pkill -f "$app/Contents/MacOS/mailpilot-gui" || true
+
+step "Control: another program does not get the password silently"
+# Proves that the read above measured something, and shows the prompt that colleagues see when
+# the account was added in the app. Same program, other signature: macOS must ask.
+cp "$ext/server/mailpilot" "$ext/mailpilot"
+codesign --force --sign - --identifier nl.vandeblaak.mailpilot.other "$ext/mailpilot"
+limit 25 "$ext/mailpilot" accounts list > "$ext/other.txt" 2>&1 &
+other=$!
+sleep 10
+screencapture -x "$shots/keychain-prompt.png" || echo "no screenshot"
+if wait "$other"; then
+    cat "$ext/other.txt"
+    grep -q "$no_password" "$ext/other.txt" || fail "another program read the password without a prompt"
+else
+    echo "macOS asked and nobody answered"
+fi
 
 step "Same steps as the uninstall instructions"
 "$found" accounts list

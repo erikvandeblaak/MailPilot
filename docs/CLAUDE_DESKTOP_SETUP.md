@@ -1,4 +1,8 @@
-# MailPilot koppelen aan Claude Desktop (Linux en Windows)
+# MailPilot koppelen aan Claude Desktop (Linux, Windows en macOS)
+
+macOS: zie de handleiding voor collega's, [HANDLEIDING_COLLEGAS_MACOS.md](HANDLEIDING_COLLEGAS_MACOS.md).
+Het pakket `mailpilot-<versie>-macos-universal.mcpb` maakt `scripts/macos/package.sh` (op een Mac) of de
+workflow macOS op GitHub; het manifest is `packaging/mcpb/manifest.macos.json`.
 
 Windows: zie ook de korte handleiding voor collega's, [HANDLEIDING_COLLEGAS_WINDOWS.md](HANDLEIDING_COLLEGAS_WINDOWS.md).
 Het Windows-pakket `mailpilot-<versie>-windows-x86_64.mcpb` maakt `pwsh scripts/windows/package.ps1`
@@ -116,4 +120,5 @@ U ziet de volledige inhoud en typt de code van 4 letters. Zonder die stap gebeur
 | Inbox lezen in een Claude-gesprek | live, 2026-12-14 (gebruiker) |
 | Voorstellen goedkeuren en verzenden | **nog niet geverifieerd** |
 | Windows: manifest (`manifest.windows.json`) tegen de server getest; pakket via `package.ps1` | gebouwd en getest op Windows: **nog niet** |
-| macOS | **niet beschikbaar** |
+| macOS: manifest (`manifest.macos.json`) tegen de server; pakket gebouwd, geïnstalleerd en gestart; de extensie leest een door de terminal opgeslagen wachtwoord uit de sleutelhanger | automatisch, workflow macOS (`scripts/macos/smoke-test.sh`) |
+| macOS: installeren in Claude Desktop, een gedownload bestand openen, echte mailbox | **nog niet geverifieerd** |

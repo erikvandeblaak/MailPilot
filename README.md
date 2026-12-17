@@ -8,7 +8,7 @@ met uw AI-assistent over uw inbox; de assistent leest, vat samen en zet concepte
 ziet u live wat de assistent doet. Verzenden, archiveren en verplaatsen gebeurt pas nadat **u zelf**
 de actie hebt goedgekeurd, met een code van 4 letters.
 
-Versie 0.1.0 (ongepubliceerd) · Windows 11 en Linux Mint · Gemaakt door Erik van de Blaak.
+Versie 0.1.0 (ongepubliceerd) · Windows 11, Linux Mint en macOS 12+ · Gemaakt door Erik van de Blaak.
 
 > MailPilot is in ontwikkeling. Dit document beschrijft alleen wat de code nu doet; wat nog niet
 > bestaat, is gemarkeerd als **gepland**. De actuele stand staat in
@@ -182,6 +182,13 @@ mailpilot setup
 
 Zie [docs/INSTALLATION_LINUX.md](docs/INSTALLATION_LINUX.md) (ook voor de Secret Service/sleutelbos).
 
+### macOS 12+ (Apple Silicon en Intel)
+
+Open `mailpilot-<versie>-macos-universal.pkg` (niet door Apple ondertekend; de eerste keer toestaan via
+*Systeeminstellingen → Privacy en beveiliging → Open toch*). Dat installeert de app in *Programma's* en
+`mailpilot` in de terminal. Het pakket maakt `scripts/macos/package.sh` (op een Mac) of de workflow
+*macOS* op GitHub. Stap voor stap: [docs/HANDLEIDING_COLLEGAS_MACOS.md](docs/HANDLEIDING_COLLEGAS_MACOS.md).
+
 ### Vanuit de broncode
 
 ```
@@ -190,12 +197,12 @@ cd MailPilot
 cargo build --release
 ```
 
-Het resultaat is `target\release\mailpilot.exe` (Windows) of `target/release/mailpilot` (Linux). Zet
+Het resultaat is `target\release\mailpilot.exe` (Windows) of `target/release/mailpilot` (Linux, macOS). Zet
 het bestand in een map die in uw `PATH` staat.
 
 ## De grafische app (MailPilot Desktop)
 
-Start **MailPilot** vanuit het Startmenu (Windows) of het menu (Linux Mint).
+Start **MailPilot** vanuit het Startmenu (Windows), het menu (Linux Mint) of de map Programma's (macOS).
 
 - **Links:** uw accounts en mappen, uw concepten en de wachtrij *Wacht op goedkeuring*.
 - **Midden:** de berichten, met zoeken (`/`) en synchroniseren (`S`).
@@ -214,7 +221,7 @@ Start **MailPilot** vanuit het Startmenu (Windows) of het menu (Linux Mint).
 - **Account toevoegen:** klik *＋ Account toevoegen* onder *Accounts*. Vul uw e-mailadres,
   wachtwoord en IMAP-server in; poorten en beveiliging staan al goed voor Protagonist. MailPilot slaat
   het account op en test meteen de verbinding, zonder iets te verzenden. Het wachtwoord gaat
-  rechtstreeks naar Windows Referentiebeheer (of de Linux-sleutelbos), nooit naar een bestand.
+  rechtstreeks naar Windows Referentiebeheer (of de sleutelhanger van macOS of de Linux-sleutelbos), nooit naar een bestand.
 - **Account bewerken of verwijderen:** ga met de muis over een account en klik op het tandwiel ⚙.
   Pas naam, handtekening, server of wachtwoord aan (een leeg wachtwoordveld houdt het huidige
   wachtwoord) en klik *Opslaan*; na een wijziging aan de verbinding test MailPilot die meteen.
@@ -429,7 +436,7 @@ Begin met `mailpilot doctor`. Veelvoorkomende meldingen en oplossingen staan in
 | Document | Inhoud |
 |---|---|
 | [docs/USER_GUIDE.md](docs/USER_GUIDE.md) | handleiding voor beginners, alle opdrachten |
-| [docs/INSTALLATION_WINDOWS.md](docs/INSTALLATION_WINDOWS.md), [docs/INSTALLATION_LINUX.md](docs/INSTALLATION_LINUX.md) | installatie |
+| [docs/INSTALLATION_WINDOWS.md](docs/INSTALLATION_WINDOWS.md), [docs/INSTALLATION_LINUX.md](docs/INSTALLATION_LINUX.md), [docs/HANDLEIDING_COLLEGAS_MACOS.md](docs/HANDLEIDING_COLLEGAS_MACOS.md) | installatie |
 | [docs/PROTAGONIST_SETUP.md](docs/PROTAGONIST_SETUP.md), [docs/GMAIL_SETUP.md](docs/GMAIL_SETUP.md) | accounts |
 | [docs/CLAUDE_CODE_SETUP.md](docs/CLAUDE_CODE_SETUP.md), [docs/CLAUDE_DESKTOP_SETUP.md](docs/CLAUDE_DESKTOP_SETUP.md), [docs/CODEX_SETUP.md](docs/CODEX_SETUP.md) | AI-koppelingen |
 | [docs/MCP_TOOLS.md](docs/MCP_TOOLS.md) | alle 36 MCP-tools |

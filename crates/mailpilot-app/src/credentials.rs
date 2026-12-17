@@ -117,7 +117,14 @@ fn map_err(e: keyring::Error) -> MailPilotError {
                 "De beveiligde opslag meldt een fout: {}",
                 mailpilot_core::redact::redact_secrets(&p.to_string())
             ),
-            "Voer 'mailpilot doctor' uit.",
+            // A refused or cancelled keychain prompt on macOS arrives here, not as
+            // `NoStorageAccess` (apple-native-keyring-store, `decode_error`).
+            if cfg!(target_os = "macos") {
+                "Vraagt macOS of 'mailpilot' de sleutelhanger mag gebruiken, kies dan 'Sta altijd \
+                 toe'. Voer anders 'mailpilot doctor' uit."
+            } else {
+                "Voer 'mailpilot doctor' uit."
+            },
         ),
         // These variants may carry secret bytes: never format them.
         E::BadEncoding(_) | E::BadDataFormat(..) => (

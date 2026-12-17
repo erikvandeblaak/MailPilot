@@ -96,7 +96,10 @@ fn main() -> ExitCode {
         .as_ref()
         .map(|s| (s.paths().db_file.clone(), s.paths().config_file.clone()));
     let mut builder = tauri::Builder::default();
-    if single_instance {
+    // Not on macOS: the plugin listens there on a fixed name in the shared /tmp, so another
+    // user of the same Mac could keep the app from starting. macOS itself already brings the
+    // running app forward when it is opened again (GUI_DESIGN § 5.6).
+    if single_instance && !cfg!(target_os = "macos") {
         // Registered first, as the plugin requires. A second trusted launch only brings this
         // window forward; its arguments and working directory are ignored.
         builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {

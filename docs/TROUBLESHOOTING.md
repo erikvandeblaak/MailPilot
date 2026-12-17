@@ -22,7 +22,8 @@ Claude Code en Codex, de terminal, de modus en het profiel. Elke regel heeft Ã©Ã
 
 Diagnostiek gaat naar het logbestand `mailpilot.log` in de logmap (`mailpilot config` toont de
 locatie; Windows: `%LOCALAPPDATA%\vandeblaak\MailPilot\data\logs\`, Linux:
-`~/.local/share/mailpilot/logs/`). Op stderr verschijnt diagnostiek alleen met `--verbose`, en dan
+`~/.local/share/mailpilot/logs/`, macOS:
+`~/Library/Application Support/nl.vandeblaak.MailPilot/logs/`). Op stderr verschijnt diagnostiek alleen met `--verbose`, en dan
 uitgebreider. Met de omgevingsvariabele `MAILPILOT_LOG` (bijvoorbeeld `MAILPILOT_LOG=debug`) stelt u
 het detailniveau zelf in. De instelling `[logging] level` in `config.toml` wordt niet gelezen.
 
@@ -215,9 +216,9 @@ Linux/CI getest (`pwsh scripts/linux-check.ps1`).
 | Melding | Oorzaak en oplossing |
 |---|---|
 | `Er is geen beveiligde opslag voor wachtwoorden beschikbaar.` | Windows: controleer Credential Manager. Linux: installeer en start een Secret Service (bijvoorbeeld gnome-keyring) en log opnieuw in. Zie [INSTALLATION_LINUX.md](INSTALLATION_LINUX.md). |
-| `Geen toegang tot de beveiligde opslag (vergrendeld of geweigerd).` | Ontgrendel uw sleutelbos. |
+| `Geen toegang tot de beveiligde opslag (vergrendeld of geweigerd).` | Ontgrendel uw sleutelbos (macOS: sleutelhanger). |
 | `De beveiligde opslag is niet beschikbaar: <reden>` | MailPilot slaat wachtwoorden nooit onversleuteld op; los eerst de opslag op. |
-| `De beveiligde opslag meldt een fout: <tekst>` | Voer `mailpilot doctor` uit. |
+| `De beveiligde opslag meldt een fout: <tekst>` | Voer `mailpilot doctor` uit. macOS: vraagt het systeem of `mailpilot` de sleutelhanger mag gebruiken, kies **Sta altijd toe**. |
 | `Het opgeslagen gegeven is onleesbaar.` | Stel het wachtwoord opnieuw in. |
 | `De wachtwoorden komen niet overeen.` | De twee invoeren verschillen. |
 | `Een leeg wachtwoord wordt niet opgeslagen.` | Typ een wachtwoord. |

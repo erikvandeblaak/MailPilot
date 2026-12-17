@@ -71,11 +71,13 @@ impl Drop for RawGuard {
 
 /// Read a password without echo. Esc / Ctrl+C cancels.
 pub fn password(label: &str) -> Result<SecretString> {
-    print!("{label}");
-    let _ = std::io::stdout().flush();
+    // Echo off before the prompt is visible: whoever (or whatever) types as soon as it appears
+    // must not see the password on the screen.
     crossterm::terminal::enable_raw_mode()
         .map_err(|e| MailPilotError::internal(format!("Terminal: {e}")))?;
     let guard = RawGuard;
+    print!("{label}");
+    let _ = std::io::stdout().flush();
     let mut buf = String::new();
     loop {
         let ev = event::read().map_err(|e| MailPilotError::internal(format!("Terminal: {e}")))?;
