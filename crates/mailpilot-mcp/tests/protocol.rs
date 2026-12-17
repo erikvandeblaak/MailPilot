@@ -422,7 +422,7 @@ async fn metadata_only_does_not_leak_quoted_bodies_via_drafts() {
 }
 
 /// The Claude Desktop extension manifests (packaging/mcpb/manifest.json for Linux,
-/// manifest.windows.json for Windows) must list exactly the tools the server offers, start
+/// manifest.windows.json for Windows, manifest.macos.json for macOS) must list exactly the tools the server offers, start
 /// `mailpilot mcp` from the bundle, carry the crate version and pass no secrets or settings
 /// through the environment. Apart from the binary name and platform they are identical.
 #[tokio::test]
@@ -444,6 +444,7 @@ async fn mcpb_manifest_matches_server() {
     for (file, platform, binary) in [
         ("manifest.json", "linux", "server/mailpilot"),
         ("manifest.windows.json", "win32", "server/mailpilot.exe"),
+        ("manifest.macos.json", "darwin", "server/mailpilot"),
     ] {
         let path = format!("{dir}/{file}");
         let text = std::fs::read_to_string(&path).unwrap_or_default();
@@ -504,9 +505,11 @@ async fn mcpb_manifest_matches_server() {
         "license",
         "icon",
     ] {
-        assert_eq!(
-            loaded[0][key], loaded[1][key],
-            "{key} differs between platforms"
-        );
+        for other in &loaded[1..] {
+            assert_eq!(
+                loaded[0][key], other[key],
+                "{key} differs between platforms"
+            );
+        }
     }
 }

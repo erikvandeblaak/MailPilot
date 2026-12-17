@@ -9,6 +9,8 @@
 #   mailpilot_<version>_amd64.deb             (Linux Mint 22 / Ubuntu 24.04 and newer)
 #   mailpilot-gui_<version>_amd64.deb         (graphical app, same systems)
 #   mailpilot-<version>-linux-x86_64.mcpb     (Claude Desktop extension, Linux)
+#   mailpilot-<version>-macos-universal.pkg    (installer, Apple Silicon + Intel)
+#   mailpilot-<version>-macos-universal.mcpb   (Claude Desktop extension, macOS)
 #   SHA256SUMS.txt
 #
 # Nothing is published and nothing is signed: no publishing secrets, no auto-updater. Download
@@ -138,9 +140,16 @@ jobs:
             dist/*.mcpb
           if-no-files-found: error
 
+  # Builds, tests and installs the macOS packages (also runs on its own, see macos.yml).
+  macos:
+    needs: ci
+    uses: ./.github/workflows/macos.yml
+    permissions:
+      contents: read
+
   checksums:
     name: release files + SHA256SUMS
-    needs: [windows, linux]
+    needs: [windows, linux, macos]
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -154,12 +163,12 @@ jobs:
           RUN_ID: ${{ github.run_id }}
         run: |
           mkdir release
-          gh run download "$RUN_ID" --name package-windows --name package-linux --dir tmp
-          find tmp -type f \( -name '*.zip' -o -name '*.tar.gz' -o -name '*-setup.exe' -o -name '*.deb' -o -name '*.mcpb' \) -exec mv {} release/ \;
+          gh run download "$RUN_ID" --name package-windows --name package-linux --name package-macos --dir tmp
+          find tmp -type f \( -name '*.zip' -o -name '*.tar.gz' -o -name '*-setup.exe' -o -name '*.deb' -o -name '*.mcpb' -o -name '*.pkg' \) -exec mv {} release/ \;
       - name: SHA256SUMS
         working-directory: release
         run: |
-          test "$(ls | wc -l)" -eq 7
+          test "$(ls | wc -l)" -eq 9
           sha256sum -- * > SHA256SUMS.txt
           sha256sum -c SHA256SUMS.txt
           cat SHA256SUMS.txt

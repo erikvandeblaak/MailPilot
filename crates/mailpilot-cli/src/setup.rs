@@ -503,11 +503,15 @@ fn open_browser(url: &str) {
         .arg(url)
         .spawn();
     #[cfg(not(windows))]
-    let r = std::process::Command::new("xdg-open")
-        .arg(url)
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .spawn();
+    let r = std::process::Command::new(if cfg!(target_os = "macos") {
+        "/usr/bin/open"
+    } else {
+        "xdg-open"
+    })
+    .arg(url)
+    .stdout(std::process::Stdio::null())
+    .stderr(std::process::Stdio::null())
+    .spawn();
     if r.is_err() {
         println!("(De browser kon niet automatisch worden geopend.)");
     }

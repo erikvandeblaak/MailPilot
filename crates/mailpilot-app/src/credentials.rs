@@ -1,4 +1,5 @@
-//! Credential storage in the OS keyring (Windows Credential Manager / Secret Service).
+//! Credential storage in the OS keyring (Windows Credential Manager / macOS Keychain /
+//! Secret Service).
 //!
 //! * Secrets are held in [`SecretString`] and never logged, serialised or shown.
 //! * There is **no plaintext fallback**. If no keyring is available, MailPilot reports
@@ -96,13 +97,20 @@ fn map_err(e: keyring::Error) -> MailPilotError {
             "Er is geen beveiligde opslag voor wachtwoorden beschikbaar.".to_owned(),
             if cfg!(windows) {
                 "Controleer of Windows Credential Manager werkt."
+            } else if cfg!(target_os = "macos") {
+                "Controleer in de app Sleutelhangertoegang of uw inlogsleutelhanger werkt."
             } else {
                 "Installeer en start een Secret Service, bijvoorbeeld gnome-keyring, en log opnieuw in."
             },
         ),
         E::NoStorageAccess(_) => (
             "Geen toegang tot de beveiligde opslag (vergrendeld of geweigerd).".to_owned(),
-            "Ontgrendel uw sleutelbos en probeer het opnieuw.",
+            if cfg!(target_os = "macos") {
+                "Ontgrendel uw sleutelhanger, kies 'Sta altijd toe' als macOS om toegang voor \
+                 MailPilot vraagt, en probeer het opnieuw."
+            } else {
+                "Ontgrendel uw sleutelbos en probeer het opnieuw."
+            },
         ),
         E::PlatformFailure(p) => (
             format!(
@@ -268,6 +276,33 @@ mod tests {
     fn secret_debug_does_not_leak() {
         let s = SecretString::from("fictief-wachtwoord".to_owned());
         assert!(!format!("{s:?}").contains("fictief"));
+    }
+
+    /// The real keyring of this machine, under an isolated service name. Ignored by default: it
+    /// needs an unlocked keyring (the macOS job in .github/workflows/macos.yml runs it).
+    #[test]
+    #[ignore = "needs an unlocked OS keyring"]
+    fn os_keyring_roundtrip() {
+        let home = std::env::temp_dir().join(format!("mp-keyring-{}", std::process::id()));
+        let s = KeyringStore::new(Some(&home));
+        assert!(matches!(s.status(), StoreStatus::Available { .. }));
+        let a = AccountId::new("prot").unwrap_or_else(|e| panic!("{e}"));
+        let kind = SecretKind::ImapPassword;
+        let read = |s: &KeyringStore| {
+            s.get(&a, kind)
+                .unwrap_or_else(|e| panic!("{e}"))
+                .map(|g| g.expose_secret().to_owned())
+        };
+        assert_eq!(read(&s), None);
+        for secret in ["fictief-wachtwoord", "gewijzigd-fictief-€"] {
+            s.set(&a, kind, &SecretString::from(secret.to_owned()))
+                .unwrap_or_else(|e| panic!("{e}"));
+            assert_eq!(read(&s).as_deref(), Some(secret));
+        }
+        s.delete(&a, kind).unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(read(&s), None);
+        // Deleting what is not there is not an error.
+        s.delete(&a, kind).unwrap_or_else(|e| panic!("{e}"));
     }
 
     #[test]

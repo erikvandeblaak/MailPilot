@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- scripts/macos/package.sh fills in @VERSION@ and @MIN_MACOS@. -->
+<plist version="1.0">
+<dict>
+    <key>CFBundleIdentifier</key>
+    <string>nl.vandeblaak.mailpilot</string>
+    <key>CFBundleName</key>
+    <string>MailPilot</string>
+    <key>CFBundleDisplayName</key>
+    <string>MailPilot</string>
+    <key>CFBundleExecutable</key>
+    <string>mailpilot-gui</string>
+    <key>CFBundleIconFile</key>
+    <string>mailpilot.icns</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleInfoDictionaryVersion</key>
+    <string>6.0</string>
+    <key>CFBundleShortVersionString</key>
+    <string>@VERSION@</string>
+    <key>CFBundleVersion</key>
+    <string>@VERSION@</string>
+    <key>CFBundleDevelopmentRegion</key>
+    <string>nl</string>
+    <key>LSApplicationCategoryType</key>
+    <string>public.app-category.productivity</string>
+    <key>LSMinimumSystemVersion</key>
+    <string>@MIN_MACOS@</string>
+    <key>NSHighResolutionCapable</key>
+    <true/>
+    <key>NSHumanReadableCopyright</key>
+    <string>© 2026 Erik van de Blaak. Apache-2.0.</string>
+</dict>
+</plist>
