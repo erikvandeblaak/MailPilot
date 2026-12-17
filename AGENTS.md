@@ -1,7 +1,7 @@
 # MailPilot — instructies voor Codex
 
 MailPilot is een e-mailclient voor de terminal in Rust met een MCP-server voor Claude Code en Codex
-(Erik van de Blaak). Slogan: "Uw inbox. Uw gesprek." Windows 11 en Linux Mint.
+(Erik van de Blaak). Slogan: "Uw inbox. Uw gesprek." Windows 11, Linux Mint en macOS 12+.
 Lees bij twijfel eerst `docs/SECURITY_ARCHITECTURE.md`, `docs/THREAT_MODEL.md`, `docs/ARCHITECTURE.md`
 en `PROJECT_STATUS.md`. Deze regels zijn gelijk aan die in `CLAUDE.md`; houd beide bestanden gelijk.
 
@@ -94,7 +94,8 @@ wijzigingen in `#[cfg(unix)]`-code, paden, rechten of de sleutelbos.
 - `crates/mailpilot-tui` — terminaldashboard (ratatui); getest met TestBackend, nog niet in een echte
   terminal geverifieerd
 - `docs/` — gebruikers- en ontwerpdocumentatie, `docs/adr/` — beslissingen
-- `scripts/` — `linux-check.ps1`; installatiescripts in `scripts/windows/` en `scripts/linux/`
+- `scripts/` — `linux-check.ps1`; installatiescripts in `scripts/windows/` en `scripts/linux/`;
+  macOS-pakketten in `scripts/macos/` (bouwen en testen: workflow macOS, ook op branches `macos*`)
 
 ## MailPilot als MCP-server gebruiken
 

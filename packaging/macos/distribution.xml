@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- scripts/macos/package.sh fills in @VERSION@ and @MIN_MACOS@. hostArchitectures: without it
+     macOS asks Apple Silicon users to install Rosetta before the installer starts. -->
+<installer-gui-script minSpecVersion="2">
+    <title>MailPilot @VERSION@</title>
+    <options customize="never" require-scripts="false" hostArchitectures="arm64,x86_64"/>
+    <domains enable_anywhere="false" enable_currentUserHome="false" enable_localSystem="true"/>
+    <volume-check>
+        <allowed-os-versions>
+            <os-version min="@MIN_MACOS@"/>
+        </allowed-os-versions>
+    </volume-check>
+    <choices-outline>
+        <line choice="default"/>
+    </choices-outline>
+    <choice id="default" title="MailPilot">
+        <pkg-ref id="nl.vandeblaak.mailpilot.pkg"/>
+    </choice>
+    <pkg-ref id="nl.vandeblaak.mailpilot.pkg" version="@VERSION@" onConclusion="none">mailpilot-component.pkg</pkg-ref>
+</installer-gui-script>

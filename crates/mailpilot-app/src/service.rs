@@ -2082,7 +2082,7 @@ impl MailService {
                 Ok(()) => e,
                 Err(_) => e.with_hint(
                     "Het al opgeslagen wachtwoord kon niet worden verwijderd; verwijder het zo nodig \
-                     in Windows Referentiebeheer of de sleutelbos.",
+                     in Windows Referentiebeheer of de sleutelbos (macOS: Sleutelhangertoegang).",
                 ),
             });
         }
@@ -2473,7 +2473,8 @@ impl MailService {
         if failed > 0 {
             removed.warnings.push(
                 "Niet alle opgeslagen wachtwoorden konden worden verwijderd. Verwijder ze zo nodig \
-                 in Windows Referentiebeheer of de sleutelbos (naam begint met MailPilot)."
+                 in Windows Referentiebeheer of de sleutelbos (macOS: Sleutelhangertoegang; naam \
+                 begint met MailPilot)."
                     .to_owned(),
             );
         }

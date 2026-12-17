@@ -76,12 +76,12 @@ impl AppState {
     /// (GUI_DESIGN § 5.2; security review phase 2a, findings 1 and 8).
     pub(crate) fn svc_for_changes(&self) -> Result<&Arc<MailService>, String> {
         if self.iface != Interface::Gui {
-            return Err(
+            return Err(format!(
                 "Niet beschikbaar in beperkte modus: deze app is gestart vanuit een AI-agent \
                  of een omgeving waarin het venster van buitenaf bestuurbaar is. Start MailPilot \
-                 via het Startmenu."
-                    .into(),
-            );
+                 via {}.",
+                crate::trust::START_MENU
+            ));
         }
         self.svc()
     }

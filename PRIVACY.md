@@ -26,6 +26,8 @@ gaat en hoe u alles verwijdert. Het beschrijft versie 0.1.0 zoals de code nu wer
 | Wachtwoorden (IMAP, optioneel apart SMTP) en het Gmail-vernieuwingstoken | Windows Credential Manager, service `MailPilot` | Secret Service (bijvoorbeeld GNOME Keyring), service `MailPilot` |
 | OAuth-clientbestand van Google (alleen bij Gmail; door u gedownload) | waar u het zelf bewaart; `config.toml` bevat alleen het pad (`oauth_client_file`) | idem |
 
+Op macOS staat dit allemaal in `~/Library/Application Support/nl.vandeblaak.MailPilot/`.
+
 Met de omgevingsvariabele `MAILPILOT_HOME=<map>` staat alles onder die ene map
 (`<map>/config.toml`, `<map>/data/…`) en gebruikt de sleutelbos een aparte servicenaam.
 `mailpilot config` toont de werkelijke locaties.
@@ -175,7 +177,7 @@ instelling uit staat.
 | De koppeling met een AI-client | `mailpilot uninstall claude` of `mailpilot uninstall codex` |
 | Alles | Verwijder eerst elk account met `mailpilot accounts remove` (dat wist ook de wachtwoorden uit de sleutelbos), daarna de configuratiemap en de datamap uit de tabel hierboven |
 | Het logbestand | Verwijder `mailpilot.log` uit de logmap |
-| Wachtwoorden handmatig | Windows: *Referentiebeheer* → Windows-referenties → vermeldingen van `MailPilot`. Linux: *Wachtwoorden en sleutels* (Seahorse) of `secret-tool` |
+| Wachtwoorden handmatig | Windows: *Referentiebeheer* → Windows-referenties → vermeldingen van `MailPilot`. Linux: *Wachtwoorden en sleutels* (Seahorse) of `secret-tool`. macOS: *Sleutelhangertoegang*, zoek op `MailPilot` |
 
 Wat al naar een AI-dienst is gestuurd, kan MailPilot niet terughalen. Gebruik daarvoor de
 mogelijkheden van die dienst.

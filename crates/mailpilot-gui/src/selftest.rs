@@ -81,7 +81,12 @@ fn default_webview_dirs() -> Vec<PathBuf> {
     }
     if let Some(h) = std::env::var_os("HOME") {
         v.push(PathBuf::from(&h).join(".local/share").join(id));
-        v.push(PathBuf::from(h).join(".cache").join(id));
+        v.push(PathBuf::from(&h).join(".cache").join(id));
+        // macOS: WKWebView names its stores after the bundle id, or the program without one.
+        for name in [id, "mailpilot-gui"] {
+            v.push(PathBuf::from(&h).join("Library/WebKit").join(name));
+            v.push(PathBuf::from(&h).join("Library/Caches").join(name));
+        }
     }
     if let Ok(exe) = std::env::current_exe() {
         v.push(PathBuf::from(format!("{}.WebView2", exe.display())));

@@ -258,6 +258,7 @@ Bron: `mailpilot-app/src/credentials.rs`, `factory.rs` [geïmplementeerd].
 - **Opslag.** IMAP-wachtwoord, SMTP-wachtwoord en Gmail-refresh-token (`SecretKind`) staan in de sleutelbos van het besturingssysteem via `keyring` v4 (`KeyringStore`):
   - Windows 11: Windows Credential Manager.
   - Linux Mint: Secret Service via D-Bus (in de praktijk gnome-keyring; zie SOURCES.md, nog te verifiëren).
+  - macOS: de inlogsleutelhanger. macOS koppelt de toegang aan de code-hash van het programma: de terminalclient en de Claude-extensie zijn hetzelfde bestand, de app is een ander programma en vraagt dus apart toestemming; na elke update opnieuw.
   - Servicenaam `MailPilot`, vermelding `<account>/<soort>`. Met `MAILPILOT_HOME` wordt een aparte servicenaam gebruikt, zodat ontwikkel- en testruns de echte credentials niet raken.
 - **Geen terugval naar platte tekst.** Als er geen sleutelbos beschikbaar is, meldt MailPilot dat met een Nederlandse uitleg en weigert het een wachtwoord of token op te slaan. Er wordt nooit een wachtwoordbestand geschreven. (`SessionStore`, een opslag in het geheugen, bestaat in de code maar wordt alleen door de tests gebruikt.)
 - **Gmail.** Het vernieuwingstoken staat in de sleutelbos (`<account>/gmail-refresh-token`) en wordt bij elke verversing daaruit gelezen; het toegangstoken staat alleen in het geheugen van het proces. De OAuth-stroom gebruikt een luisteraar op `127.0.0.1` met een door het systeem gekozen poort, alleen tijdens de aanmelding, PKCE met S256 en een willekeurige `state`; een redirect met een andere `state` wordt genegeerd (`mailpilot-gmail/src/oauth.rs`). De scopes volgen het gekozen toegangsniveau (`gmail.readonly`; `gmail.readonly` + `gmail.compose`; `gmail.modify`); `https://mail.google.com/` wordt nooit aangevraagd. `accounts remove` trekt het token bij Google in (naar beste kunnen; een mislukking wordt gemeld) en verwijdert het uit de sleutelbos. **Dit alles is niet tegen Google getest.**
@@ -376,6 +377,7 @@ path_globs = [
   "**/AppData/*/vandeblaak/MailPilot/**",  # Windows: config (Roaming) en data (Local)
   "**/.local/share/mailpilot/**",          # Linux: database en logs
   "**/.config/mailpilot/**",               # Linux: config.toml
+  "**/Library/Application Support/nl.vandeblaak.MailPilot/**",  # macOS: alles
   "**/mailpilot.db*",                      # ook de -wal en -shm bestanden
 ]
 [rules.effect]
@@ -438,8 +440,9 @@ Locaties volgens `mailpilot-app/src/paths.rs` [geïmplementeerd].
 | Credentials | Windows Credential Manager | Secret Service | IMAP- en SMTP-wachtwoorden, Gmail-vernieuwingstoken |
 | OAuth-clientbestand (Gmail) | waar de gebruiker het bewaart; pad in `config.toml` | idem | client-id en client secret van de eigen Google Cloud-client |
 
+- **macOS:** configuratie, database en logs staan samen in `~/Library/Application Support/nl.vandeblaak.MailPilot/`; wachtwoorden in de inlogsleutelhanger.
 - Met `MAILPILOT_HOME=<map>` staat alles onder die ene map (`<map>/config.toml`, `<map>/data/…`).
-- **Linux:** mappen krijgen rechten `0700`, het configuratiebestand `0600`.
+- **Linux en macOS:** mappen krijgen rechten `0700`, het configuratiebestand `0600`.
 - **Windows:** MailPilot zet zelf geen toegangsrechten; de bescherming is die van de profielmap van de gebruiker.
 - De database is niet versleuteld; WAL-modus en `secure_delete` staan aan.
 

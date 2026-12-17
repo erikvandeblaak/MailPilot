@@ -40,10 +40,12 @@ pub const WEBVIEW_CONTROL_ENV: &[&str] = &[
 ];
 
 /// Families matched by pattern (upper case): every `GTK*_MODULES` (`GTK_MODULES`,
-/// `GTK3_MODULES`, …) and every `GIO_*MODULE*` (`GIO_EXTRA_MODULES`, `GIO_MODULE_DIR`, …).
+/// `GTK3_MODULES`, …), every `GIO_*MODULE*` (`GIO_EXTRA_MODULES`, `GIO_MODULE_DIR`, …) and every
+/// `DYLD_*` (macOS dynamic linker: `DYLD_INSERT_LIBRARIES`, `DYLD_LIBRARY_PATH`, …).
 fn webview_control_family(up: &str) -> bool {
     (up.starts_with("GTK") && up.ends_with("_MODULES"))
         || (up.starts_with("GIO_") && up.contains("MODULE"))
+        || up.starts_with("DYLD_")
 }
 
 /// Prefix of the WebView2 environment overrides (`WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`,
@@ -150,6 +152,8 @@ mod tests {
             "WEBKIT_INJECTED_BUNDLE_PATH",
             "LD_AUDIT",
             "LD_LIBRARY_PATH",
+            "DYLD_INSERT_LIBRARIES",
+            "DYLD_FRAMEWORK_PATH",
         ] {
             assert_eq!(webview_marker(v(&[k])).as_deref(), Some(k), "{k}");
         }

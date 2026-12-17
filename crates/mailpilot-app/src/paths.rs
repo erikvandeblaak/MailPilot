@@ -1,10 +1,12 @@
 //! Platform-conforming locations.
 //!
-//! | | Windows | Linux |
-//! |---|---|---|
-//! | Configuration | `%APPDATA%\vandeblaak\MailPilot\config\config.toml` | `~/.config/mailpilot/config.toml` |
-//! | Data (database) | `%LOCALAPPDATA%\vandeblaak\MailPilot\data\mailpilot.db` | `~/.local/share/mailpilot/mailpilot.db` |
-//! | Logs | `%LOCALAPPDATA%\vandeblaak\MailPilot\data\logs\` | `~/.local/share/mailpilot/logs/` |
+//! | | Windows | Linux | macOS |
+//! |---|---|---|---|
+//! | Configuration | `%APPDATA%\vandeblaak\MailPilot\config\config.toml` | `~/.config/mailpilot/config.toml` | `<app>/config.toml` |
+//! | Data (database) | `%LOCALAPPDATA%\vandeblaak\MailPilot\data\mailpilot.db` | `~/.local/share/mailpilot/mailpilot.db` | `<app>/mailpilot.db` |
+//! | Logs | `%LOCALAPPDATA%\vandeblaak\MailPilot\data\logs\` | `~/.local/share/mailpilot/logs/` | `<app>/logs/` |
+//!
+//! `<app>` on macOS is `~/Library/Application Support/nl.vandeblaak.MailPilot`.
 //!
 //! `MAILPILOT_HOME=<dir>` puts everything under one directory (`<dir>/config.toml`,
 //! `<dir>/data/...`). Tests and VS Code tasks always set it so the real profile is never

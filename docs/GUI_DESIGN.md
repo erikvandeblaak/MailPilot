@@ -140,7 +140,7 @@ rode balk *"Beperkte modus: …"* noemt de reden.
 | Controle | Gevolg bij treffer |
 |---|---|
 | Agent-variabelen, dezelfde lijst als `require_human` (`CLAUDECODE`, `AI_AGENT`, `CLAUDE_CODE_SESSION_ID`, `CLAUDE_CODE_ENTRYPOINT`, `CODEX_*` behalve `CODEX_HOME`), gedeeld in `mailpilot-app::environment`. Bewust een vaste lijst en niet elke `CLAUDE_CODE_*`: gebruikers hebben instellingen als `CLAUDE_CODE_GIT_BASH_PATH` vast in hun omgeving staan, en die mogen hun eigen terminal niet blokkeren | beperkt |
-| Webview-besturing: alle `WEBVIEW2_*`, `TAURI_WEBVIEW_AUTOMATION`, `WEBKIT_INSPECTOR_*`, `WEBKIT_INJECTED_BUNDLE_PATH`, de families `GTK*_MODULES` en `GIO_*MODULE*`, `GTK_PATH`, `GTK_DEBUG`, `GTK_IM_MODULE_FILE`, `LD_PRELOAD`, `LD_LIBRARY_PATH`, `LD_AUDIT` | beperkt |
+| Webview-besturing: alle `WEBVIEW2_*`, `TAURI_WEBVIEW_AUTOMATION`, `WEBKIT_INSPECTOR_*`, `WEBKIT_INJECTED_BUNDLE_PATH`, de families `GTK*_MODULES` en `GIO_*MODULE*`, `GTK_PATH`, `GTK_DEBUG`, `GTK_IM_MODULE_FILE`, `LD_PRELOAD`, `LD_LIBRARY_PATH`, `LD_AUDIT`, alle `DYLD_*` (macOS) | beperkt |
 | **Elke** waarde of subsleutel onder `HKCU\Software\Policies\Microsoft\Edge\WebView2` (en HKLM). Ook kanaalinstellingen kunnen een andere runtime kiezen | beperkt. Dit is alleen **detecteerbaar**, niet te voorkomen: een proces van dezelfde gebruiker kan de sleutel ook ná de controle zetten |
 
 Een eerder voorgestelde ouderproces-heuristiek is **niet gebouwd**. Een agent omzeilt die met één
@@ -230,6 +230,11 @@ schone start, en hij zou alleen schijnzekerheid geven. Het restrisico staat in �
   twee vertrouwde starts → de tweede stopt binnen 8 s met code 0 en de eerste blijft draaien;
   beperkt + beperkt, beperkt dan vertrouwd, en vertrouwd dan beperkt → beide draaien, elk met een
   eigen venster. Niet gemeten op een echte Mint-desktop.
+- **macOS: zonder de plugin.** Die gebruikt daar een socket met een vaste naam in `/tmp`, die alle
+  gebruikers van de Mac delen; een ander account zou de app kunnen tegenhouden. macOS zelf haalt een
+  geopende app naar voren bij een tweede start vanuit Finder of het Dock (gemeten in
+  `scripts/macos/smoke-test.sh`). Restrisico: start een agent de app rechtstreeks (beperkt venster),
+  dan kan Finder dát venster naar voren halen; sluit het en open de app opnieuw.
 - **Restrisico:** een proces van dezelfde gebruiker kan de naam eerder claimen. Dan stopt een start
   vanuit het Startmenu zonder venster, of hij draait los. Dat is hinder, geen toegang: met de naam
   krijgt het proces niets van MailPilot.

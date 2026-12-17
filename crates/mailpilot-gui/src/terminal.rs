@@ -54,7 +54,45 @@ pub fn open_approvals() -> std::io::Result<()> {
         .map(|_| ())
 }
 
-#[cfg(not(windows))]
+/// The script that Terminal.app runs, relative to the directory of this program
+/// (`MailPilot.app/Contents/MacOS`). It is a fixed file in the app bundle
+/// (packaging/macos/goedkeuren.command) that starts the `mailpilot` of the same bundle.
+#[cfg(target_os = "macos")]
+const APPROVALS_SCRIPT: &str = "../Resources/goedkeuren.command";
+
+#[cfg(target_os = "macos")]
+const TERMINAL_APP: &str = "/System/Applications/Utilities/Terminal.app";
+
+/// macOS: hand the bundled script to Terminal.app through `/usr/bin/open`. No AppleScript, so
+/// no "wants to control Terminal" permission, and nothing is interpolated into a script.
+/// Terminal starts with the user's own environment, not with this program's: an isolated
+/// profile (`MAILPILOT_HOME`) would silently show the real queue there, so that is refused.
+#[cfg(target_os = "macos")]
+pub fn open_approvals() -> std::io::Result<()> {
+    if std::env::var_os("MAILPILOT_HOME").is_some_and(|v| !v.is_empty()) {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::Unsupported,
+            "niet beschikbaar met MAILPILOT_HOME op macOS",
+        ));
+    }
+    let cli = cli_path().ok_or_else(not_found)?;
+    let dir = cli.parent().ok_or_else(not_found)?;
+    let script = dir
+        .join(APPROVALS_SCRIPT)
+        .canonicalize()
+        .map_err(|_| not_found())?;
+    let status = Command::new("/usr/bin/open")
+        .args(["-a", TERMINAL_APP])
+        .arg(&script)
+        .status()?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(std::io::Error::other("Terminal kon niet worden gestart"))
+    }
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
 pub fn open_approvals() -> std::io::Result<()> {
     let cli = cli_path().ok_or_else(not_found)?;
     // `x-terminal-emulator` is the Debian/Mint alternative for the user's terminal, addressed
@@ -69,4 +107,15 @@ pub fn open_approvals() -> std::io::Result<()> {
         .arg(&cli)
         .spawn()
         .map(|_| ())
+}
+
+#[cfg(all(test, target_os = "macos"))]
+mod tests {
+    /// Really opens Terminal.app. scripts/macos/smoke-test.sh runs this test program from inside
+    /// the installed app bundle, because the paths are relative to the running program.
+    #[test]
+    #[ignore = "opens a Terminal window; must run from inside MailPilot.app"]
+    fn opens_the_bundled_approval_script() {
+        super::open_approvals().unwrap_or_else(|e| panic!("{e}"));
+    }
 }

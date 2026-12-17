@@ -4,6 +4,13 @@
 
 use serde::Serialize;
 
+/// Where the user starts the app themselves, for messages.
+pub(crate) const START_MENU: &str = if cfg!(target_os = "macos") {
+    "de map Programma's"
+} else {
+    "het Startmenu"
+};
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Trust {
     /// True only when no check below found anything.
@@ -35,7 +42,7 @@ impl Trust {
         } else if let Some(v) = webview_env {
             Some(format!(
                 "Beperkte modus: de omgevingsvariabele {v} maakt het venster van buitenaf \
-                 bestuurbaar. Start MailPilot via het Startmenu."
+                 bestuurbaar. Start MailPilot via {START_MENU}."
             ))
         } else {
             policy.map(|p| {

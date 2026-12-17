@@ -1,0 +1,106 @@
+# macOS: the same checks as ci.yml (clippy, tests), the self-tests of the desktop app in the real
+# WKWebView, a real keychain round trip, the packages, and an installation of those packages.
+#
+# Separate from ci.yml because macOS minutes count ten times on a private repository: this runs
+# for a release (called from release.yml), by hand, and on work branches named macos*, not on
+# every push or pull request.
+#
+# Nothing is signed with an Apple Developer ID and nothing is published.
+# Actions are pinned to commit SHAs (tag in the comment).
+name: macOS
+
+on:
+  workflow_call:
+  workflow_dispatch:
+  push:
+    branches: ['macos*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'push' && github.ref_type == 'branch' }}
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  macos:
+    name: macOS (universal)
+    runs-on: macos-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: stable
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+          components: rustfmt, clippy
+      # Work branches only; a release build starts clean (see release.yml).
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        if: github.event_name == 'push' && github.ref_type == 'branch'
+        with:
+          cache-on-failure: true
+      - name: Version must match the tag
+        if: github.ref_type == 'tag'
+        env:
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          cargo_version="$(grep -m1 '^version = ' Cargo.toml | cut -d'"' -f2)"
+          if [ "v$cargo_version" != "$REF_NAME" ]; then
+            echo "tag $REF_NAME, Cargo.toml $cargo_version" >&2
+            exit 1
+          fi
+      - name: Clippy
+        run: |
+          sw_vers
+          cargo clippy --workspace --all-targets -- -D warnings
+          cargo clippy -p mailpilot-gui --all-targets --features selftest -- -D warnings
+      - name: Tests
+        run: cargo test --workspace --no-fail-fast
+        env:
+          # Isolated profile: never a real configuration, database or keychain service name.
+          MAILPILOT_HOME: ${{ runner.temp }}/mailpilot-home
+          RUST_BACKTRACE: 1
+      - name: Keychain round trip
+        run: cargo test -p mailpilot-app os_keyring_roundtrip -- --ignored
+      - name: Desktop app self-tests (real WKWebView)
+        shell: bash # with pipefail, for the pipe to tee
+        run: |
+          cargo build -p mailpilot-gui --features selftest
+          status=0
+          for t in --selftest --selftest-ui; do
+            echo "== $t"
+            MAILPILOT_HOME="$RUNNER_TEMP/selftest$t" \
+              perl -e 'alarm 180; exec @ARGV' target/debug/mailpilot-gui "$t" \
+              | tee "$RUNNER_TEMP/full.json" || status=1
+          done
+          # The report adapts to the mode, so the mode itself is checked too.
+          grep -q '"trusted": true' "$RUNNER_TEMP/full.json" || status=1
+          echo "== --selftest-ui, started by an AI agent (limited mode: reads only)"
+          CLAUDECODE=1 MAILPILOT_HOME="$RUNNER_TEMP/selftest-limited" \
+            perl -e 'alarm 180; exec @ARGV' target/debug/mailpilot-gui --selftest-ui \
+            | tee "$RUNNER_TEMP/limited.json" || status=1
+          grep -q '"trusted": false' "$RUNNER_TEMP/limited.json" || status=1
+          exit $status
+      - name: Package (pkg + Claude Desktop extension)
+        run: bash scripts/macos/package.sh
+      # Before the smoke test: a failure there must not hide the packages.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: package-macos
+          path: |
+            dist/*.pkg
+            dist/*.mcpb
+          if-no-files-found: error
+      - name: Install and try the packages
+        run: bash scripts/macos/smoke-test.sh dist "$RUNNER_TEMP/screenshots"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: macos-screenshots
+          path: ${{ runner.temp }}/screenshots
+          if-no-files-found: ignore

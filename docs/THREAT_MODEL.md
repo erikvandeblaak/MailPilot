@@ -102,7 +102,7 @@ Opmaak per dreiging: aanvalsoppervlak → impact → waarschijnlijkheid → miti
 - **Impact:** hoog. Volledige toegang tot de mailbox buiten MailPilot om.
 - **Waarschijnlijkheid:** middel.
 - **Mitigatie:**
-  - Opslag in de OS-sleutelbos (Windows Credential Manager, Secret Service) via `keyring` v4, zonder terugval naar platte tekst; zonder sleutelbos alleen in het geheugen voor de duur van de sessie (`KeyringStore`, `SessionStore` in `mailpilot-app/src/credentials.rs`) [geïmplementeerd].
+  - Opslag in de OS-sleutelbos (Windows Credential Manager, macOS-sleutelhanger, Secret Service) via `keyring` v4, zonder terugval naar platte tekst; zonder sleutelbos alleen in het geheugen voor de duur van de sessie (`KeyringStore`, `SessionStore` in `mailpilot-app/src/credentials.rs`) [geïmplementeerd].
   - Geheimen in `secrecy::SecretString`; fouten van de sleutelbos worden zonder hun inhoud doorgegeven [geïmplementeerd].
   - Geen geheimen in configuratie: `AccountInfo` bevat ze niet (`mailpilot-core/src/model.rs`) en `Config::parse` weigert sleutels die op een geheim lijken (`mailpilot-app/src/config.rs`) [geïmplementeerd].
   - Redactie van vrije tekst in auditregels en resultaatdetails met `redact::redact_secrets` (`mailpilot-storage/src/audit.rs`, `lib.rs`) [geïmplementeerd].
@@ -436,7 +436,7 @@ Opmaak per dreiging: aanvalsoppervlak → impact → waarschijnlijkheid → miti
   - Hashketen over alle regels; `verify_audit` meldt de eerste afwijkende regel en niet-vastgelegde gaten (`mailpilot-storage/src/audit.rs`) [geïmplementeerd].
   - Verwijdering door de bewaartermijn wordt vastgelegd met overbruggingshashes [geïmplementeerd].
   - Het log bevat geen berichtinhoud en geen credentials; vrije tekst wordt geredigeerd en afgekapt op 1.000 tekens [geïmplementeerd].
-  - Bescherming tegen andere gebruikers: op Linux zet MailPilot de datamap op `0700`; op Windows geldt alleen de toegangsregeling van de profielmap (`mailpilot-app/src/paths.rs`) [geïmplementeerd].
+  - Bescherming tegen andere gebruikers: op Linux en macOS zet MailPilot de datamap op `0700`; op Windows geldt alleen de toegangsregeling van de profielmap (`mailpilot-app/src/paths.rs`) [geïmplementeerd].
   - Bewaartermijn instelbaar, standaard 365 dagen, 0 betekent altijd bewaren (`audit_retention_days`); toegepast bij het openen van de service [geïmplementeerd].
   - `MailService` schrijft een auditregel bij elke stap van een actie, bij geweigerde verzoeken, bij configuratiewijzigingen en bij elke MCP-toolaanroep (alleen de toolnaam) [geïmplementeerd].
   - De MCP-tool `mail_audit` geeft hoogstens de 100 nieuwste regels terug, niet het volledige log [geïmplementeerd]. De tool filtert **niet** op privacyprofiel.
