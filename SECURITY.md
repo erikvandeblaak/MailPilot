@@ -15,7 +15,9 @@ MailPilot wel en niet beschermt. De uitgebreide versie staat in
 
 ## Een kwetsbaarheid melden
 
-- Meld een kwetsbaarheid **vertrouwelijk** aan de auteur, Erik van de Blaak, via de contactgegevens op
+- Meld een kwetsbaarheid **vertrouwelijk**, bij voorkeur via GitHub: tabblad **Security** →
+  **Report a vulnerability** (https://github.com/erikvandeblaak/MailPilot/security/advisories/new).
+  Alleen u en de auteur zien die melding. Kan dat niet, gebruik dan de contactgegevens op
   https://www.vandeblaak.com. Open geen openbaar issue met details waarmee het probleem te misbruiken
   is.
 - Vermeld: de versie (`mailpilot version`), het besturingssysteem, de stappen om het probleem te
