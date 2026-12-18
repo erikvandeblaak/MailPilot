@@ -4,7 +4,9 @@
 //! (UIDVALIDITY check, no plain EXPUNGE, no permanent deletion). Synthetic data only.
 
 use mailpilot_core::ids::{AccountId, MessageKey, ProviderMessageId};
-use mailpilot_core::model::{FolderRole, FolderSelector, MessageQuery};
+use mailpilot_core::model::{
+    DraftMessage, DraftOrigin, FolderRole, FolderSelector, MailAddress, MessageQuery,
+};
 use mailpilot_core::provider::MailProvider;
 use mailpilot_core::{ErrorKind, Result};
 use mailpilot_imap::{FolderHints, ImapProvider, ImapSettings, SecretSource, Security};
@@ -22,6 +24,7 @@ const PASSWORD: &str = "fictief-wachtwoord";
 struct Msg {
     uid: u32,
     seen: bool,
+    deleted: bool,
     raw: Vec<u8>,
 }
 
@@ -116,6 +119,7 @@ async fn server(ca: &Ca, caps: &'static str) -> (u16, Arc<Mutex<State>>) {
                 Msg {
                     uid: 1,
                     seen: true,
+                    deleted: false,
                     raw: raw(
                         "Vraag over hosting",
                         "Jan <jan@client.example>",
@@ -126,6 +130,7 @@ async fn server(ca: &Ca, caps: &'static str) -> (u16, Arc<Mutex<State>>) {
                 Msg {
                     uid: 2,
                     seen: false,
+                    deleted: false,
                     raw: raw(
                         "=?UTF-8?Q?Offerte_caf=C3=A9?=",
                         "boekhouding@client.example",
@@ -136,6 +141,7 @@ async fn server(ca: &Ca, caps: &'static str) -> (u16, Arc<Mutex<State>>) {
                 Msg {
                     uid: 5,
                     seen: false,
+                    deleted: false,
                     raw: raw(
                         "Nieuwsbrief",
                         "news@shop.example",
@@ -329,10 +335,26 @@ async fn session<S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin>(
                         m.seen = true;
                     } else if upper.contains("-FLAGS.SILENT (\\SEEN)") {
                         m.seen = false;
+                    } else if upper.contains("+FLAGS.SILENT (\\DELETED)") {
+                        m.deleted = true;
                     }
                 }
             }
             out.push_str(&format!("{tag} OK STORE done\r\n"));
+        } else if upper.starts_with("UID EXPUNGE") {
+            // Removes only the given uids that carry \Deleted (RFC 4315).
+            let set: Vec<u32> = rest
+                .split(' ')
+                .nth(2)
+                .map(|s| s.split(',').filter_map(|x| x.parse().ok()).collect())
+                .unwrap_or_default();
+            let folder = selected.clone().unwrap_or_default();
+            if let Ok(mut s) = st.lock()
+                && let Some(v) = s.folders.get_mut(&folder)
+            {
+                v.retain(|m| !(m.deleted && set.contains(&m.uid)));
+            }
+            out.push_str(&format!("{tag} OK EXPUNGE done\r\n"));
         } else if upper.starts_with("UID MOVE") {
             let set: Vec<u32> = rest
                 .split(' ')
@@ -380,6 +402,7 @@ async fn session<S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin>(
                 s.folders.entry(folder).or_default().push(Msg {
                     uid,
                     seen: true,
+                    deleted: false,
                     raw: data,
                 });
             }
@@ -665,6 +688,171 @@ async fn sent_copy_and_reconciliation() {
         .await);
     assert_eq!(sent.items.len(), 1);
     assert_eq!(sent.items[0].subject, "Re: Vraag");
+}
+
+fn draft(account: AccountId, to: &[&str], subject: &str, body: &str) -> DraftMessage {
+    let addr = |s: &str| MailAddress::outgoing(s, None).unwrap_or_else(|e| panic!("{e}"));
+    DraftMessage {
+        account,
+        from: addr("erik@example.test"),
+        to: to.iter().map(|s| addr(s)).collect(),
+        cc: vec![],
+        bcc: vec![],
+        subject: subject.into(),
+        body_text: body.into(),
+        origin: DraftOrigin::New,
+        in_reply_to: None,
+        references: vec![],
+        attachments: vec![],
+    }
+}
+
+fn drafts_folder(state: &Arc<Mutex<State>>) -> Vec<String> {
+    state
+        .lock()
+        .map(|s| {
+            s.folders["INBOX.Drafts"]
+                .iter()
+                .map(|m| String::from_utf8_lossy(&m.raw).into_owned())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn provider_draft_lands_in_the_drafts_folder() {
+    // `mailpilot drafts push`: the draft must end up in the server's Drafts folder (found via
+    // SPECIAL-USE) with the \Draft flag, so other mail clients show it as a draft.
+    let ca = make_ca();
+    let (port, state) = server(&ca, "MOVE UIDPLUS SPECIAL-USE").await;
+    if intercepted(port, &ca).await {
+        return;
+    }
+    let p = provider(port, Some(&ca), PASSWORD);
+    let d = draft(
+        acct(),
+        &["klant@client.example"],
+        "Kennismaking",
+        "Beste klant,\n\nGraag maak ik kennis.\n\n-- \nErik",
+    );
+    let mid = ok(p.save_draft(&d, None).await);
+
+    let drafts = drafts_folder(&state);
+    assert_eq!(drafts.len(), 1);
+    let raw = &drafts[0];
+    assert!(raw.contains("Subject: Kennismaking"), "{raw}");
+    assert!(raw.contains("klant@client.example"), "{raw}");
+    assert!(raw.contains("Graag maak ik kennis."), "{raw}");
+    assert!(
+        raw.contains(mid.trim_matches(['<', '>'])),
+        "Message-ID returned: {raw}"
+    );
+    let cmds = state.lock().map(|s| s.commands.clone()).unwrap_or_default();
+    let append = cmds
+        .iter()
+        .find(|c| c.to_ascii_uppercase().starts_with("APPEND"))
+        .unwrap_or_else(|| panic!("no APPEND: {cmds:?}"));
+    assert!(append.contains("INBOX.Drafts"), "{append}");
+    assert!(append.contains("\\Draft"), "draft flag: {append}");
+    // Nothing else is touched: no other folder grows, nothing is sent or deleted.
+    let s = state.lock().unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(s.folders["INBOX"].len(), 3);
+    assert!(s.folders["INBOX.Sent"].is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn provider_draft_without_recipients_is_still_stored() {
+    // A draft may be incomplete; the sender is used as placeholder recipient for building only.
+    let ca = make_ca();
+    let (port, state) = server(&ca, "MOVE UIDPLUS SPECIAL-USE").await;
+    if intercepted(port, &ca).await {
+        return;
+    }
+    let p = provider(port, Some(&ca), PASSWORD);
+    ok(
+        p.save_draft(&draft(acct(), &[], "Nog geen ontvanger", "Tekst"), None)
+            .await,
+    );
+    let drafts = drafts_folder(&state);
+    assert_eq!(drafts.len(), 1);
+    assert!(
+        drafts[0].contains("To: <erik@example.test>")
+            || drafts[0].contains("To: erik@example.test"),
+        "{}",
+        drafts[0]
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn pushing_again_replaces_only_the_previous_version() {
+    // A second push replaces the earlier copy MailPilot stored (found by its Message-ID) with
+    // UID EXPUNGE of exactly that uid; other drafts in the folder stay.
+    let ca = make_ca();
+    let (port, state) = server(&ca, "MOVE UIDPLUS SPECIAL-USE").await;
+    if intercepted(port, &ca).await {
+        return;
+    }
+    if let Ok(mut s) = state.lock() {
+        let other = raw(
+            "Eigen concept",
+            "erik@example.test",
+            "<eigen@example.test>",
+            "Zelf geschreven in een andere mailclient.",
+        );
+        if let Some(v) = s.folders.get_mut("INBOX.Drafts") {
+            v.push(Msg {
+                uid: 3,
+                seen: true,
+                deleted: false,
+                raw: other,
+            });
+        }
+    }
+    let p = provider(port, Some(&ca), PASSWORD);
+    let first = ok(p
+        .save_draft(
+            &draft(acct(), &["klant@client.example"], "Versie", "Eerste versie"),
+            None,
+        )
+        .await);
+    let second = ok(p
+        .save_draft(
+            &draft(acct(), &["klant@client.example"], "Versie", "Tweede versie"),
+            Some(&first),
+        )
+        .await);
+    assert_ne!(first, second);
+
+    let drafts = drafts_folder(&state);
+    assert_eq!(drafts.len(), 2, "{drafts:?}");
+    assert!(drafts.iter().any(|d| d.contains("Tweede versie")));
+    assert!(!drafts.iter().any(|d| d.contains("Eerste versie")));
+    assert!(drafts.iter().any(|d| d.contains("Zelf geschreven")));
+    let cmds = state.lock().map(|s| s.commands.clone()).unwrap_or_default();
+    assert!(
+        !cmds
+            .iter()
+            .any(|c| c.trim().eq_ignore_ascii_case("EXPUNGE")),
+        "plain EXPUNGE is never sent: {cmds:?}"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn provider_draft_of_another_account_is_refused() {
+    let ca = make_ca();
+    let (port, state) = server(&ca, "MOVE UIDPLUS SPECIAL-USE").await;
+    if intercepted(port, &ca).await {
+        return;
+    }
+    let p = provider(port, Some(&ca), PASSWORD);
+    let other = AccountId::new("ander").unwrap_or_else(|e| panic!("{e}"));
+    let e = p
+        .save_draft(&draft(other, &["klant@client.example"], "x", "y"), None)
+        .await
+        .err()
+        .unwrap_or_else(|| panic!("must refuse"));
+    assert_eq!(e.kind, ErrorKind::PolicyViolation, "{}", e.render_nl());
+    assert!(drafts_folder(&state).is_empty());
 }
 
 #[tokio::test(flavor = "multi_thread")]

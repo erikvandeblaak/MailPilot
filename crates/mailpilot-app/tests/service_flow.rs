@@ -1402,3 +1402,127 @@ async fn editing_respects_a_hand_written_configuration() {
     );
     assert_eq!(c.sync.timeout_seconds, 66, "change made elsewhere kept");
 }
+
+fn provider_draft_setup(
+    mode: SecurityMode,
+    allow: bool,
+) -> (
+    mailpilot_app::MailService,
+    Arc<Mutex<MockState>>,
+    tempfile::TempDir,
+) {
+    let dir = tempfile::tempdir().unwrap_or_else(|e| panic!("{e}"));
+    let mut c = cfg(mode);
+    c.security.allow_provider_drafts = allow;
+    let (svc, state) = testkit::service(c, dir.path());
+    (svc, state, dir)
+}
+
+fn local_draft(svc: &mailpilot_app::MailService) -> String {
+    ok(svc.create_draft(
+        &prot(),
+        DraftInput {
+            to: vec!["klant@client.example".into()],
+            subject: "Kennismaking".into(),
+            body: "Beste klant,".into(),
+            ..Default::default()
+        },
+        Interface::Tui,
+    ))
+    .id
+}
+
+fn provider_calls(state: &Arc<Mutex<MockState>>) -> Vec<String> {
+    state
+        .lock()
+        .map(|s| {
+            s.calls
+                .iter()
+                .filter(|c| c.starts_with("save_draft"))
+                .cloned()
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+#[tokio::test]
+async fn provider_drafts_are_off_by_default() {
+    // `mailpilot drafts push` without `allow_provider_drafts = true`: refused, nothing at the
+    // provider, and the refusal is audited.
+    let (svc, state, _d) = provider_draft_setup(SecurityMode::Draft, false);
+    let id = local_draft(&svc);
+    let e = svc
+        .save_provider_draft(&id, Interface::CliInteractive)
+        .await
+        .err()
+        .unwrap_or_else(|| panic!("must refuse"));
+    assert!(e.message.contains("allow_provider_drafts"), "{}", e.message);
+    assert!(provider_calls(&state).is_empty());
+    assert!(ok(svc.get_draft(&id)).provider_draft_id.is_none());
+    assert!(audit_events(&svc).iter().any(|e| e == "policy.denied"));
+}
+
+#[tokio::test]
+async fn provider_drafts_work_in_draft_mode_when_allowed() {
+    // Draft Mode refuses sending and mailbox changes, but a provider draft is allowed once
+    // the user turned it on. A second push replaces the earlier provider copy.
+    let (svc, state, _d) = provider_draft_setup(SecurityMode::Draft, true);
+    let id = local_draft(&svc);
+    let first = ok(svc
+        .save_provider_draft(&id, Interface::CliInteractive)
+        .await);
+    assert_eq!(
+        ok(svc.get_draft(&id)).provider_draft_id.as_deref(),
+        Some(first.as_str())
+    );
+    assert!(
+        audit_events(&svc)
+            .iter()
+            .any(|e| e == "draft.provider_saved")
+    );
+
+    let second = ok(svc
+        .save_provider_draft(&id, Interface::CliInteractive)
+        .await);
+    assert_ne!(first, second);
+    assert_eq!(
+        provider_calls(&state),
+        vec![
+            "save_draft".to_owned(),
+            format!("save_draft replace={first}")
+        ]
+    );
+    assert_eq!(
+        ok(svc.get_draft(&id)).provider_draft_id.as_deref(),
+        Some(second.as_str())
+    );
+    // Allowing provider drafts does not open up sending.
+    assert!(svc.prepare_send(&id, None, Interface::Mcp).is_err());
+}
+
+#[tokio::test]
+async fn provider_drafts_are_refused_in_observer_mode_even_when_allowed() {
+    let (svc, state, _d) = provider_draft_setup(SecurityMode::Draft, true);
+    let id = local_draft(&svc);
+    let mut c = svc.config();
+    c.security.mode = SecurityMode::Observer;
+    ok(svc.save_config(c, Interface::Tui).await);
+    let e = svc
+        .save_provider_draft(&id, Interface::CliInteractive)
+        .await
+        .err()
+        .unwrap_or_else(|| panic!("must refuse"));
+    assert!(e.message.contains("Observer"), "{}", e.message);
+    assert!(provider_calls(&state).is_empty());
+}
+
+#[tokio::test]
+async fn pushing_an_unknown_draft_is_not_found() {
+    let (svc, state, _d) = provider_draft_setup(SecurityMode::Draft, true);
+    assert!(
+        svc.save_provider_draft("bestaat-niet", Interface::CliInteractive)
+            .await
+            .is_err()
+    );
+    assert!(provider_calls(&state).is_empty());
+}

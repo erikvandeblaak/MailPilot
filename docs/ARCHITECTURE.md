@@ -186,8 +186,10 @@ Bekende gaten in deze laag (zie ook [../PRIVACY.md](../PRIVACY.md)):
 - `mail_accounts`, `mail_privacy_status`, `mail_security_status` en `mail_audit` filteren niet op
   profiel.
 - Voor de modus Automation bestaat nog geen regelmechanisme; `evaluate` behandelt haar als Approval.
-- `save_provider_draft` bestaat in de service (en `save_draft` in beide providers) maar wordt door
-  geen interface aangeroepen. `allow_provider_drafts` heeft daardoor nu geen zichtbaar effect.
+- `save_provider_draft` wordt alleen door de CLI aangeroepen (`mailpilot drafts push <id>`), niet door
+  MCP, dashboard of app. Het beleid staat het alleen toe met `allow_provider_drafts = true` en nooit in
+  Observer. De opdracht vraagt geen mens en past het privacyprofiel niet toe: ook een script of de
+  shell van een AI-agent kan hem uitvoeren zodra de instelling aan staat.
 
 ## 5. Gegevensstroom: een bericht lezen via MCP
 
@@ -364,8 +366,8 @@ Locaties en `MAILPILOT_HOME`: zie [SECURITY_ARCHITECTURE.md](SECURITY_ARCHITECTU
 - Niet elke sleutel heeft effect. `[logging] level`, `[logging] redact_secrets` en
   `[sync] max_concurrent_requests` worden door geen code gelezen; `[application] theme` en `language`
   worden alleen getoond in het instellingenscherm van het dashboard; `[sync] interval_seconds` wordt
-  alleen door het dashboard gebruikt; `allow_provider_drafts` wordt door het beleid gelezen maar geen
-  interface slaat concepten bij de provider op.
+  alleen door het dashboard gebruikt; `allow_provider_drafts` bepaalt of `mailpilot drafts push`
+  mag.
 - **Logging** (`main.rs`, `init_logging`): altijd naar `<datamap>/logs/mailpilot.log` (aanvullen, geen
   rotatie), en alleen met `--verbose` ook naar stderr. Het standaardfilter is `warn` voor
   bibliotheken en `info` voor MailPilot (`debug` met `--verbose`); `MAILPILOT_LOG` vervangt het

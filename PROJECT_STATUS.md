@@ -49,21 +49,22 @@ getest tegen nagebootste servers, een nagebootste provider of een testterminal.
 | Terminaldashboard (ratatui 0.30, modals, compact/ASCII) | G, AT (TestBackend) — interactief in echte terminal: **NV** | `crates/mailpilot-tui` |
 | Logbestand `<data>/logs/mailpilot.log` | G; niet apart getest | `mailpilot-cli/src/main.rs` (`init_logging`) |
 | Automatiseringsregels (Automation Mode) | **gepland**; de modus gedraagt zich nu als Approval | — |
-| Concepten opslaan bij de provider | servicefunctie en providercode bestaan (`save_provider_draft`), maar geen interface roept ze aan | `service.rs` |
+| Concepten opslaan bij de provider (`mailpilot drafts push <id>`, alleen met `allow_provider_drafts = true`) | G, AT: beleid in `service_flow.rs` (`provider_drafts_*`), IMAP APPEND naar Concepten en vervangen van de vorige kopie in `imap_server.rs` (`provider_draft_*`) — **alleen tegen een nagebootste IMAP-server; LV: nee**, niet geverifieerd dat Thunderbird of een andere client het concept toont. Gmail: providercode bestaat, niet getest. Geen MCP-tool | `service.rs`, `mailpilot-imap/src/imap.rs`, `mailpilot-cli/src/cmd.rs` |
 
 ## Testresultaten
 
-Gemeten op 2026-12-03 (account bewerken en verwijderen in de app):
+Gemeten op 2026-12-18 (tests voor `drafts push`):
 
 | Opdracht | Windows 11 | WSL Ubuntu 24.04 |
 |---|---|---|
-| `cargo test --workspace --no-fail-fast` | **306 geslaagd, 0 gefaald, 0 genegeerd** | **306 geslaagd, 0 gefaald, 0 genegeerd** |
+| `cargo test --workspace --no-fail-fast` | **314 geslaagd, 0 gefaald, 0 genegeerd** | **314 geslaagd, 0 gefaald, 0 genegeerd** |
 | `cargo clippy --workspace --all-targets -- -D warnings` | schoon | schoon |
 | `cargo deny check` (cargo-deny 0.22.1) | advisories ok, bans ok, licenses ok, sources ok (gemeten 2026-11-29) | — |
 | `cargo fmt --all -- --check` | schoon | schoon |
 
-Bij deze meting stond Norton op de ontwikkelmachine uit. Daardoor zijn de IMAP-protocoltests ook op
-Windows volledig uitgevoerd en niet overgeslagen (zie de kanttekening hieronder).
+Bij deze meting is niet vastgesteld of Norton op Windows de TLS-verbinding van de IMAP-protocoltests
+onderschepte (dan stoppen die tests vroeg); in WSL zijn ze volledig uitgevoerd (zie de kanttekening
+hieronder).
 
 Verdeling van de (eerdere) 229 tests op Windows — inmiddels 233 door extra regressietests: app 13 + 8 (`adversarial_service`) + 17 (`service_flow`),
 cli 6, core 60 + 22 (`adversarial`), gmail 8 + 6 (`mock_api`), imap 22 + 7 (`imap_server`),

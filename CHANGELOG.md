@@ -36,6 +36,13 @@ Eerste versie, in ontwikkeling. Er is nog geen release uitgebracht.
   Handleiding: `docs/CLAUDE_DESKTOP_SETUP.md`. **Nog niet in een echte Claude Desktop-sessie
   geverifieerd.**
 
+**Concepten bij de provider**
+
+- `mailpilot drafts push <id>` zet een kopie van een lokaal concept in de map Concepten op de server
+  (IMAP `APPEND` met `\Draft`), alleen met `[security] allow_provider_drafts = true` en nooit in
+  Observer. Een volgende push vervangt de vorige kopie. Tests tegen de nagebootste IMAP-server en voor
+  het beleid; niet geverifieerd met een echte server of mailclient.
+
 **Accounts en verbindingen**
 
 - IMAP/SMTP-accounts (als eerste Protagonist): mappen, berichtenlijsten, zoeken, berichten lezen,

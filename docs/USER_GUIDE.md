@@ -205,6 +205,7 @@ details. Externe afbeeldingen en links worden nooit geladen.
 | `mailpilot drafts new --account <account> --to <adres>... --subject <onderwerp> [--body <tekst>]` | maakt een concept |
 | `mailpilot drafts delete <id>` | verwijdert een lokaal concept |
 | `mailpilot drafts send <id>` | stelt voor het concept te verzenden; daarna goedkeuren met `mailpilot approvals` |
+| `mailpilot drafts push <id>` | zet een kopie van het concept in de map Concepten op de server (alleen als `allow_provider_drafts` aan staat) |
 
 Zonder `--body` vraagt `drafts new` de tekst interactief: typ uw bericht en sluit af met een regel
 met alleen een punt (`.`).
@@ -226,6 +227,33 @@ de modus `approval` of `automation`.
   vervangen.
 - Bij een **Gmail-account** wordt een concept met BCC-ontvangers geweigerd
   (`BCC wordt bij Gmail-accounts in deze versie niet ondersteund.`).
+
+#### Concept naar de server: `drafts push`
+
+Concepten staan standaard alleen in MailPilot. Wilt u een concept ook in een andere mailclient zien,
+bijvoorbeeld Thunderbird, dan zet `mailpilot drafts push <id>` een kopie in de map Concepten op de
+server. Er wordt niets verzonden. Dit staat standaard uit; zet het zelf aan in `config.toml`:
+
+```toml
+[security]
+allow_provider_drafts = true
+```
+
+- Het werkt in de modi `draft`, `approval` en `automation`, niet in `observer`. Staat de instelling
+  uit, dan zegt MailPilot `Concepten worden alleen lokaal opgeslagen. Opslaan bij de provider staat
+  uit in de instellingen (allow_provider_drafts).`
+- MailPilot vindt de map Concepten via de server of aan de naam (`Drafts`, `Concepten`). Lukt dat
+  niet, stel haar dan in onder `[accounts.<id>.folders] drafts = "..."`.
+- Pusht u hetzelfde concept opnieuw, dan vervangt MailPilot de kopie die het de vorige keer op de
+  server zette (gezocht op Message-ID). Andere concepten in de map blijven staan. Hebt u die kopie
+  intussen in de andere mailclient aangepast, push dan niet opnieuw vanuit MailPilot: afhankelijk van
+  hoe die client opslaat, kan uw aangepaste versie worden vervangen.
+- Het concept is platte tekst, met de handtekening van het account als tekst. Een HTML-handtekening
+  met logo of foto voegt MailPilot niet toe, en een mailclient als Thunderbird zet zijn eigen
+  handtekening niet onder een concept dat al bestaat.
+- De opdracht vraagt geen bevestiging. Staat de instelling aan, dan kan ook een script of de shell van
+  een AI-assistent hem uitvoeren. Er is geen MCP-tool voor.
+- Alleen getest tegen een nagebootste IMAP-server; niet met een echte server of een echte Thunderbird.
 
 Let op: `drafts list` en `drafts show` passen het privacyprofiel niet toe; zie
 [../PRIVACY.md](../PRIVACY.md).

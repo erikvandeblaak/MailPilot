@@ -147,9 +147,14 @@ impl MailProvider for MockProvider {
     async fn get_thread(&self, _key: &ThreadKey) -> Result<MailThread> {
         Err(MailPilotError::not_supported("mock"))
     }
-    async fn save_draft(&self, _d: &DraftMessage, _r: Option<&str>) -> Result<String> {
-        lock(&self.state)?.calls.push("save_draft".into());
-        Ok("<draft@mock>".into())
+    async fn save_draft(&self, _d: &DraftMessage, r: Option<&str>) -> Result<String> {
+        let mut st = lock(&self.state)?;
+        st.calls.push(match r {
+            Some(old) => format!("save_draft replace={old}"),
+            None => "save_draft".into(),
+        });
+        let n = st.calls.len();
+        Ok(format!("<draft-{n}@mock>"))
     }
     async fn archive(&self, m: &[MessageKey]) -> Result<ChangeResult> {
         self.mv(m, "Archive")
