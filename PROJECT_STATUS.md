@@ -53,11 +53,11 @@ getest tegen nagebootste servers, een nagebootste provider of een testterminal.
 
 ## Testresultaten
 
-Gemeten op 2026-12-18 (`drafts push`: nooit vervangen, privacyprofiel):
+Gemeten op 2026-12-18 (`drafts push` samengevoegd met macOS en de Claude Desktop-extensie):
 
 | Opdracht | Windows 11 | WSL Ubuntu 24.04 |
 |---|---|---|
-| `cargo test --workspace --no-fail-fast` | **317 geslaagd, 0 gefaald, 0 genegeerd** | **317 geslaagd, 0 gefaald, 0 genegeerd** |
+| `cargo test --workspace --no-fail-fast` | **320 geslaagd, 0 gefaald, 1 genegeerd** (sleutelbostest, vraagt een ontgrendelde sleutelbos) | **320 geslaagd, 0 gefaald, 1 genegeerd** |
 | `cargo clippy --workspace --all-targets -- -D warnings` | schoon | schoon |
 | `cargo deny check` (cargo-deny 0.22.1) | advisories ok, bans ok, licenses ok, sources ok (gemeten 2026-11-29) | — |
 | `cargo fmt --all -- --check` | schoon | schoon |
