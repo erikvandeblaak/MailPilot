@@ -244,16 +244,19 @@ allow_provider_drafts = true
   uit in de instellingen (allow_provider_drafts).`
 - MailPilot vindt de map Concepten via de server of aan de naam (`Drafts`, `Concepten`). Lukt dat
   niet, stel haar dan in onder `[accounts.<id>.folders] drafts = "..."`.
-- Pusht u hetzelfde concept opnieuw, dan vervangt MailPilot de kopie die het de vorige keer op de
-  server zette (gezocht op Message-ID). Andere concepten in de map blijven staan. Hebt u die kopie
-  intussen in de andere mailclient aangepast, push dan niet opnieuw vanuit MailPilot: afhankelijk van
-  hoe die client opslaat, kan uw aangepaste versie worden vervangen.
+- Elke push zet een **nieuwe** kopie in Concepten. MailPilot vervangt of verwijdert nooit een eerdere
+  kopie: u kunt die in de andere mailclient hebben aangepast, en bij Gmail is een verwijderd concept
+  meteen definitief weg. Pusht u hetzelfde concept opnieuw, dan meldt MailPilot dat de vorige kopie
+  nog in de map staat; verwijder die zo nodig zelf in uw mailclient.
 - Het concept is platte tekst, met de handtekening van het account als tekst. Een HTML-handtekening
   met logo of foto voegt MailPilot niet toe, en een mailclient als Thunderbird zet zijn eigen
   handtekening niet onder een concept dat al bestaat.
 - De opdracht vraagt geen bevestiging. Staat de instelling aan, dan kan ook een script of de shell van
-  een AI-assistent hem uitvoeren. Er is geen MCP-tool voor.
-- Alleen getest tegen een nagebootste IMAP-server; niet met een echte server of een echte Thunderbird.
+  een AI-assistent hem uitvoeren. Er is geen MCP-tool voor. Het privacyprofiel geldt wel: buiten uw
+  eigen interactieve terminal wordt een concept van een account met `local_only` geweigerd.
+- Met `--json` krijgt u `provider_id` (de id van de nieuwe kopie) en `earlier_copy_left`.
+- Alleen getest tegen een nagebootste IMAP-server en een nagebootste Gmail-API; niet met een echte
+  server, een echt Google-account of een echte Thunderbird.
 
 Let op: `drafts list` en `drafts show` passen het privacyprofiel niet toe; zie
 [../PRIVACY.md](../PRIVACY.md).

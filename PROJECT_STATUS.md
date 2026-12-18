@@ -49,15 +49,15 @@ getest tegen nagebootste servers, een nagebootste provider of een testterminal.
 | Terminaldashboard (ratatui 0.30, modals, compact/ASCII) | G, AT (TestBackend) — interactief in echte terminal: **NV** | `crates/mailpilot-tui` |
 | Logbestand `<data>/logs/mailpilot.log` | G; niet apart getest | `mailpilot-cli/src/main.rs` (`init_logging`) |
 | Automatiseringsregels (Automation Mode) | **gepland**; de modus gedraagt zich nu als Approval | — |
-| Concepten opslaan bij de provider (`mailpilot drafts push <id>`, alleen met `allow_provider_drafts = true`) | G, AT: beleid in `service_flow.rs` (`provider_drafts_*`), IMAP APPEND naar Concepten en vervangen van de vorige kopie in `imap_server.rs` (`provider_draft_*`) — **alleen tegen een nagebootste IMAP-server; LV: nee**, niet geverifieerd dat Thunderbird of een andere client het concept toont. Gmail: providercode bestaat, niet getest. Geen MCP-tool | `service.rs`, `mailpilot-imap/src/imap.rs`, `mailpilot-cli/src/cmd.rs` |
+| Concepten opslaan bij de provider (`mailpilot drafts push <id>`, alleen met `allow_provider_drafts = true`) | G, AT: beleid in `service_flow.rs` (`provider_drafts_*`), privacyprofiel (`local_only` geweigerd voor niet-vertrouwde interfaces), IMAP APPEND naar Concepten en nooit iets verwijderen bij opnieuw pushen in `imap_server.rs`, Gmail alleen `POST /drafts` in `mock_api.rs` — **alleen tegen nagebootste servers; LV: nee**, niet geverifieerd dat Thunderbird of een andere client het concept toont. Geen MCP-tool | `service.rs`, `mailpilot-imap/src/imap.rs`, `mailpilot-cli/src/cmd.rs` |
 
 ## Testresultaten
 
-Gemeten op 2026-12-18 (tests voor `drafts push`):
+Gemeten op 2026-12-18 (`drafts push`: nooit vervangen, privacyprofiel):
 
 | Opdracht | Windows 11 | WSL Ubuntu 24.04 |
 |---|---|---|
-| `cargo test --workspace --no-fail-fast` | **314 geslaagd, 0 gefaald, 0 genegeerd** | **314 geslaagd, 0 gefaald, 0 genegeerd** |
+| `cargo test --workspace --no-fail-fast` | **317 geslaagd, 0 gefaald, 0 genegeerd** | **317 geslaagd, 0 gefaald, 0 genegeerd** |
 | `cargo clippy --workspace --all-targets -- -D warnings` | schoon | schoon |
 | `cargo deny check` (cargo-deny 0.22.1) | advisories ok, bans ok, licenses ok, sources ok (gemeten 2026-11-29) | — |
 | `cargo fmt --all -- --check` | schoon | schoon |

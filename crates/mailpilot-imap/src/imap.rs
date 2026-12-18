@@ -901,7 +901,7 @@ impl MailProvider for ImapProvider {
         ))
     }
 
-    async fn save_draft(&self, draft: &DraftMessage, replace: Option<&str>) -> Result<String> {
+    async fn save_draft(&self, draft: &DraftMessage) -> Result<String> {
         if draft.account != self.s.account {
             return Err(MailPilotError::policy(
                 "Concept hoort bij een ander account.",
@@ -927,29 +927,6 @@ impl MailProvider for ImapProvider {
         let out = mime::build_outgoing(&tmp, &mid, None, Timestamp::now())?;
         self.append_to(FolderRole::Drafts, "(\\Draft \\Seen)", &out.rfc5322)
             .await?;
-        if let Some(old) = replace
-            && let Some(old_q) = imap_quote(old)
-            && self.caps().await?.uidplus
-            && let Some(drafts) = self.folder_for_role(FolderRole::Drafts).await?
-        {
-            let mut g = self.conn().await?;
-            if let Some(c) = g.as_mut()
-                && c.session.select(&drafts).await.is_ok()
-                && let Ok(found) = c
-                    .session
-                    .uid_search(format!("HEADER Message-ID {old_q}"))
-                    .await
-                && !found.is_empty()
-            {
-                let set = uid_set(&found.into_iter().collect::<Vec<_>>());
-                if let Ok(s) = c.session.uid_store(&set, "+FLAGS.SILENT (\\Deleted)").await {
-                    let _: std::result::Result<Vec<_>, _> = s.try_collect().await;
-                }
-                if let Ok(s) = c.session.uid_expunge(&set).await {
-                    let _: std::result::Result<Vec<_>, _> = s.try_collect().await;
-                }
-            }
-        }
         Ok(mid)
     }
 

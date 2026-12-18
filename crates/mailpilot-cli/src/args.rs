@@ -194,7 +194,7 @@ pub enum DraftsCmd {
     },
     /// Verwijder een lokaal concept.
     Delete { id: String },
-    /// Sla een concept ook op bij de provider (alleen als 'allow_provider_drafts' aan staat).
+    /// Zet een kopie van een concept in de map Concepten op de server; verzendt niets (alleen als 'allow_provider_drafts' aan staat).
     Push { id: String },
     /// Stel verzending van een concept voor (daarna goedkeuren via 'mailpilot approvals').
     Send { id: String },

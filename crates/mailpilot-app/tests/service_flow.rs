@@ -1465,15 +1465,16 @@ async fn provider_drafts_are_off_by_default() {
 #[tokio::test]
 async fn provider_drafts_work_in_draft_mode_when_allowed() {
     // Draft Mode refuses sending and mailbox changes, but a provider draft is allowed once
-    // the user turned it on. A second push replaces the earlier provider copy.
+    // the user turned it on. A second push adds a copy and reports that the earlier one stays.
     let (svc, state, _d) = provider_draft_setup(SecurityMode::Draft, true);
     let id = local_draft(&svc);
     let first = ok(svc
         .save_provider_draft(&id, Interface::CliInteractive)
         .await);
+    assert!(!first.earlier_copy_left);
     assert_eq!(
         ok(svc.get_draft(&id)).provider_draft_id.as_deref(),
-        Some(first.as_str())
+        Some(first.provider_id.as_str())
     );
     assert!(
         audit_events(&svc)
@@ -1484,17 +1485,12 @@ async fn provider_drafts_work_in_draft_mode_when_allowed() {
     let second = ok(svc
         .save_provider_draft(&id, Interface::CliInteractive)
         .await);
-    assert_ne!(first, second);
-    assert_eq!(
-        provider_calls(&state),
-        vec![
-            "save_draft".to_owned(),
-            format!("save_draft replace={first}")
-        ]
-    );
+    assert_ne!(first.provider_id, second.provider_id);
+    assert!(second.earlier_copy_left);
+    assert_eq!(provider_calls(&state), vec!["save_draft", "save_draft"]);
     assert_eq!(
         ok(svc.get_draft(&id)).provider_draft_id.as_deref(),
-        Some(second.as_str())
+        Some(second.provider_id.as_str())
     );
     // Allowing provider drafts does not open up sending.
     assert!(svc.prepare_send(&id, None, Interface::Mcp).is_err());
@@ -1525,4 +1521,35 @@ async fn pushing_an_unknown_draft_is_not_found() {
             .is_err()
     );
     assert!(provider_calls(&state).is_empty());
+}
+
+#[tokio::test]
+async fn provider_drafts_follow_the_privacy_profile_for_untrusted_interfaces() {
+    // A 'local only' account is invisible to AI clients and scripts; they cannot push its
+    // drafts either. The user in a trusted interface still can.
+    let dir = tempfile::tempdir().unwrap_or_else(|e| panic!("{e}"));
+    let mut c = cfg(SecurityMode::Draft);
+    c.security.allow_provider_drafts = true;
+    c.privacy.profile = PrivacyProfile::LocalOnly;
+    let (svc, state) = testkit::service(c, dir.path());
+    let id = local_draft(&svc);
+    for iface in [
+        Interface::Mcp,
+        Interface::Cli,
+        Interface::Automation,
+        Interface::GuiUntrusted,
+    ] {
+        let e = svc
+            .save_provider_draft(&id, iface)
+            .await
+            .err()
+            .unwrap_or_else(|| panic!("{iface:?} must be refused"));
+        assert!(e.message.contains("Alleen lokaal"), "{}", e.message);
+    }
+    assert!(provider_calls(&state).is_empty());
+    assert!(audit_events(&svc).iter().any(|e| e == "privacy.denied"));
+    ok(svc
+        .save_provider_draft(&id, Interface::CliInteractive)
+        .await);
+    assert_eq!(provider_calls(&state), vec!["save_draft"]);
 }

@@ -463,7 +463,7 @@ impl MailProvider for GmailProvider {
         })
     }
 
-    async fn save_draft(&self, draft: &DraftMessage, replace: Option<&str>) -> Result<String> {
+    async fn save_draft(&self, draft: &DraftMessage) -> Result<String> {
         if !self.access.allows_drafts() {
             return Err(MailPilotError::new(
                 mailpilot_core::ErrorKind::Authorization,
@@ -477,22 +477,10 @@ impl MailProvider for GmailProvider {
         }
         let out = mailpilot_imap::mime::build_outgoing(&d, &mid, None, Timestamp::now())?;
         let body = json!({"message": {"raw": Self::raw_b64(&out.rfc5322)}});
-        let r = match replace {
-            Some(id)
-                if id
-                    .bytes()
-                    .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_') =>
-            {
-                self.api
-                    .call_once::<DraftResp>(Method::PUT, &format!("/drafts/{id}"), &body)
-                    .await?
-            }
-            _ => {
-                self.api
-                    .call_once::<DraftResp>(Method::POST, "/drafts", &body)
-                    .await?
-            }
-        };
+        let r = self
+            .api
+            .call_once::<DraftResp>(Method::POST, "/drafts", &body)
+            .await?;
         match r {
             SendResult::Ok(d) => Ok(d.id),
             SendResult::Rejected(e) => Err(MailPilotError::provider(e)),

@@ -188,8 +188,9 @@ Bekende gaten in deze laag (zie ook [../PRIVACY.md](../PRIVACY.md)):
 - Voor de modus Automation bestaat nog geen regelmechanisme; `evaluate` behandelt haar als Approval.
 - `save_provider_draft` wordt alleen door de CLI aangeroepen (`mailpilot drafts push <id>`), niet door
   MCP, dashboard of app. Het beleid staat het alleen toe met `allow_provider_drafts = true` en nooit in
-  Observer. De opdracht vraagt geen mens en past het privacyprofiel niet toe: ook een script of de
-  shell van een AI-agent kan hem uitvoeren zodra de instelling aan staat.
+  Observer. De opdracht vraagt geen mens: ook een script of de shell van een AI-agent kan hem
+  uitvoeren zodra de instelling aan staat. Het privacyprofiel geldt wel (`ai_gate`, `local_only`
+  geweigerd). Elke push maakt een nieuwe kopie; een eerdere kopie blijft staan.
 
 ## 5. Gegevensstroom: een bericht lezen via MCP
 

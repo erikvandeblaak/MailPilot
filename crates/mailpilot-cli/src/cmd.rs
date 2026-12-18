@@ -331,12 +331,20 @@ pub async fn drafts(svc: Arc<MailService>, action: Option<DraftsCmd>, g: Global)
             println!("{} Lokaal concept verwijderd.", st.ok("✓"));
         }
         DraftsCmd::Push { id } => {
-            let pid = svc.save_provider_draft(&id, local_iface()).await?;
+            let r = svc.save_provider_draft(&id, local_iface()).await?;
+            if g.json {
+                return print_json(&r);
+            }
             println!(
-                "{} Concept opgeslagen bij de provider ({}).",
+                "{} Concept opgeslagen bij de provider ({}). Er is niets verzonden.",
                 st.ok("✓"),
-                mailpilot_core::sanitize::for_terminal_line(&pid, 80)
+                mailpilot_core::sanitize::for_terminal_line(&r.provider_id, 80)
             );
+            if r.earlier_copy_left {
+                println!(
+                    "  Een eerdere kopie van dit concept staat nog in uw map Concepten; MailPilot verwijdert die niet. Verwijder haar zo nodig zelf in uw mailclient."
+                );
+            }
         }
         DraftsCmd::Send { id } => {
             let v = svc.prepare_send(&id, None, local_iface())?;

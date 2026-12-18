@@ -78,6 +78,15 @@ pub struct NewImapAccount {
 /// Longest accepted password for a new account.
 pub const MAX_PASSWORD_CHARS: usize = 1024;
 
+/// Result of [`MailService::save_provider_draft`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ProviderDraftSaved {
+    /// Id of the new copy at the provider (IMAP: Message-ID, Gmail: draft id).
+    pub provider_id: String,
+    /// An earlier push of this draft left a copy at the provider; it was not removed.
+    pub earlier_copy_left: bool,
+}
+
 impl NewImapAccount {
     /// Length limits and no control characters (the signature may contain line breaks).
     pub fn check_limits(&self) -> Result<()> {
@@ -1002,9 +1011,18 @@ impl MailService {
         Ok(())
     }
 
-    /// Store a local draft at the provider (policy: `allow_provider_drafts`).
-    pub async fn save_provider_draft(&self, id: &str, iface: Interface) -> Result<String> {
+    /// Store a new copy of a local draft at the provider (policy: `allow_provider_drafts`).
+    /// An earlier copy stays at the provider: it may have been edited in another mail client,
+    /// and MailPilot never removes it (see `MailProvider::save_draft`). Like reading, this
+    /// respects the privacy profile: an untrusted interface cannot push a draft of a
+    /// 'local only' account.
+    pub async fn save_provider_draft(
+        &self,
+        id: &str,
+        iface: Interface,
+    ) -> Result<ProviderDraftSaved> {
         let d = self.get_draft(id)?;
+        self.ai_gate(&d.draft.account, iface)?;
         match policy::evaluate(&self.config().policy(), ActionKind::SaveProviderDraft) {
             Decision::Allow => {}
             Decision::Deny(r) => {
@@ -1026,9 +1044,7 @@ impl MailService {
             }
         }
         let p = self.provider(&d.draft.account).await?;
-        let pid = p
-            .save_draft(&d.draft, d.provider_draft_id.as_deref())
-            .await?;
+        let pid = p.save_draft(&d.draft).await?;
         self.with_store(|s| s.set_provider_draft_id(id, &pid))?;
         self.audit(
             "draft.provider_saved",
@@ -1039,7 +1055,10 @@ impl MailService {
             None,
             Some(format!("concept {id}")),
         );
-        Ok(pid)
+        Ok(ProviderDraftSaved {
+            provider_id: pid,
+            earlier_copy_left: d.provider_draft_id.is_some(),
+        })
     }
 
     // ------------------------------------------------------------------ actions

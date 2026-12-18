@@ -34,8 +34,10 @@ pub trait MailProvider: Send + Sync {
 
     async fn get_thread(&self, key: &ThreadKey) -> Result<MailThread>;
 
-    /// Store a draft at the provider (an external change; policy-gated by the caller).
-    async fn save_draft(&self, draft: &DraftMessage, replace: Option<&str>) -> Result<String>;
+    /// Store a new copy of a draft at the provider (an external change; policy-gated by the
+    /// caller). Never replaces or removes an earlier copy: that copy may have been edited in
+    /// another mail client, and removing a draft is permanent at some providers (Gmail).
+    async fn save_draft(&self, draft: &DraftMessage) -> Result<String>;
 
     async fn archive(&self, messages: &[MessageKey]) -> Result<ChangeResult>;
 

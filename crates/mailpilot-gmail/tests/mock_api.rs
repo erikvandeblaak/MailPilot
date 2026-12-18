@@ -5,7 +5,9 @@
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use mailpilot_core::ids::{AccountId, MessageKey};
-use mailpilot_core::model::{FolderRole, FolderSelector, MessageQuery};
+use mailpilot_core::model::{
+    DraftMessage, DraftOrigin, FolderRole, FolderSelector, MailAddress, MessageQuery,
+};
 use mailpilot_core::provider::{MailProvider, MailSender, SendOutcome};
 use mailpilot_core::{ErrorKind, Result};
 use mailpilot_gmail::{Access, GmailApi, GmailProvider, OAuthClient, RefreshTokenSource};
@@ -479,4 +481,64 @@ async fn reconciliation_and_folder_queries() {
         reqs.iter()
             .any(|(_, p, _)| p.contains("labelIds=TRASH") && p.contains("includeSpamTrash=true"))
     );
+}
+
+fn gmail_draft(body: &str) -> DraftMessage {
+    let addr = |s: &str| MailAddress::outgoing(s, None).unwrap_or_else(|e| panic!("{e}"));
+    DraftMessage {
+        account: AccountId::new("gmail").unwrap_or_else(|e| panic!("{e}")),
+        from: addr("erik@example.test"),
+        to: vec![addr("klant@client.example")],
+        cc: vec![],
+        bcc: vec![],
+        subject: "Kennismaking".into(),
+        body_text: body.into(),
+        origin: DraftOrigin::New,
+        in_reply_to: None,
+        references: vec![],
+        attachments: vec![],
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn provider_drafts_are_created_never_overwritten_or_deleted() {
+    // Each push creates a new Gmail draft. An existing draft may have been edited in Gmail,
+    // and drafts.delete is permanent: MailPilot never sends PUT or DELETE for drafts.
+    let (p, st) = setup(Access::Compose).await;
+    assert_eq!(
+        ok(p.save_draft(&gmail_draft("Eerste versie")).await),
+        "draft-1"
+    );
+    ok(p.save_draft(&gmail_draft("Tweede versie")).await);
+    let reqs = st.lock().map(|m| m.requests.clone()).unwrap_or_default();
+    let drafts: Vec<_> = reqs
+        .iter()
+        .filter(|(_, path, _)| path.contains("/drafts"))
+        .collect();
+    assert_eq!(drafts.len(), 2, "{reqs:?}");
+    assert!(
+        drafts
+            .iter()
+            .all(|(m, path, _)| m == "POST" && path == "/me/drafts")
+    );
+    let body: Value = serde_json::from_str(&drafts[0].2).unwrap_or_else(|e| panic!("{e}"));
+    let raw = body["message"]["raw"].as_str().unwrap_or_default();
+    let raw = URL_SAFE_NO_PAD
+        .decode(raw.trim_end_matches('='))
+        .unwrap_or_else(|e| panic!("{e}"));
+    let raw = String::from_utf8_lossy(&raw);
+    assert!(raw.contains("Subject: Kennismaking"), "{raw}");
+    assert!(raw.contains("Eerste versie"), "{raw}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn provider_drafts_need_the_compose_scope() {
+    let (p, st) = setup(Access::ReadOnly).await;
+    let e = p
+        .save_draft(&gmail_draft("x"))
+        .await
+        .err()
+        .unwrap_or_else(|| panic!("must refuse"));
+    assert_eq!(e.kind, ErrorKind::Authorization);
+    assert!(st.lock().map(|m| m.requests.is_empty()).unwrap_or(false));
 }
