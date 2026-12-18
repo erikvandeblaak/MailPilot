@@ -398,8 +398,8 @@ onbetrouwbare tekst.
 
 ### `mail_cancel_action`
 
-- **Doel:** annuleert een actie die nog niet is uitgevoerd. Goedkeuren kan niet via MCP. Deze tool
-  filtert niet op privacyprofiel: elke geldige `action_id` kan worden geannuleerd.
+- **Doel:** annuleert een actie die nog niet is uitgevoerd. Goedkeuren kan niet via MCP. Een actie van
+  een account met `local_only` geldt voor deze tool als niet bestaand.
 - **Parameters:** `action_id` (verplicht).
 - **Profiel:** annuleren van een voorstel (maakt alleen veiliger). **Annotaties:** RO nee · Idem ja ·
   Open nee.

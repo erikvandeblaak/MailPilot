@@ -1553,3 +1553,57 @@ async fn provider_drafts_follow_the_privacy_profile_for_untrusted_interfaces() {
         .await);
     assert_eq!(provider_calls(&state), vec!["save_draft"]);
 }
+
+#[tokio::test]
+async fn local_only_actions_can_be_neither_created_nor_cancelled_by_untrusted_interfaces() {
+    // An untrusted interface gets no foothold on a 'local only' account: a mailbox proposal is
+    // refused before an action exists, and the user's own pending action cannot be cancelled
+    // (it looks like it does not exist). The user in a trusted interface still can.
+    let dir = tempfile::tempdir().unwrap_or_else(|e| panic!("{e}"));
+    let mut c = cfg(SecurityMode::Approval);
+    c.privacy.profile = PrivacyProfile::LocalOnly;
+    let (svc, _state) = testkit::service(c, dir.path());
+    let own = ok(svc.prepare_mailbox(
+        ActionKind::Archive,
+        vec![key(1)],
+        None,
+        (vec![], vec![]),
+        None,
+        Interface::Tui,
+    ));
+    let own_id = ok(Uuid::parse_str(&own.action_id)
+        .map_err(|e| mailpilot_core::MailPilotError::internal(e.to_string())));
+    for iface in [
+        Interface::Mcp,
+        Interface::Cli,
+        Interface::Automation,
+        Interface::GuiUntrusted,
+    ] {
+        assert!(
+            svc.prepare_mailbox(
+                ActionKind::Trash,
+                vec![key(2)],
+                None,
+                (vec![], vec![]),
+                None,
+                iface
+            )
+            .is_err(),
+            "{iface:?}"
+        );
+        let e = svc
+            .cancel(&own_id, iface)
+            .err()
+            .unwrap_or_else(|| panic!("{iface:?} must not cancel"));
+        assert_eq!(e.kind, mailpilot_core::ErrorKind::NotFound, "{iface:?}");
+    }
+    let pending = ok(svc.pending(100));
+    assert_eq!(
+        pending.len(),
+        1,
+        "no action was created by an untrusted interface"
+    );
+    assert_eq!(pending[0].id, own_id);
+    assert_eq!(pending[0].status, ActionStatus::AwaitingApproval);
+    ok(svc.cancel(&own_id, Interface::Tui));
+}

@@ -139,12 +139,10 @@ instelling uit staat.
 - **Het maskeren geldt voor berichttekst en tekstfragmenten, niet voor de velden afzender en
   ontvanger** in de metadata: die e-mailadressen ziet de AI altijd (behalve bij `local_only`).
 - **Onderwerpregels** worden niet gemaskeerd.
-- **Een deel van de CLI filtert nog niet.** De opdrachten `mailpilot drafts list`, `drafts show`,
-  `approvals list`, `followups`, `statistics` en `audit` tonen lokaal opgeslagen gegevens en passen
-  het privacyprofiel niet toe, ook niet als ze met `--json` door een script of in de shell van een
-  AI-agent worden uitgevoerd. Een AI-agent met shelltoegang kan zo concepten, voorvertoningen van
-  verzendvoorstellen en gesynchroniseerde metadata lezen, ook van een `local_only`-account. Een
-  agent met shelltoegang kan overigens ook de database zelf lezen; zie [SECURITY.md](SECURITY.md).
+- **De CLI filtert, maar de database niet.** Ook `mailpilot drafts list`, `drafts show`,
+  `approvals list`, `followups`, `statistics` en `audit` passen het privacyprofiel toe zodra ze niet
+  in uw eigen interactieve terminal draaien (script, pipe, `--json` in de shell van een AI-agent).
+  Een agent met shelltoegang kan wel de database zelf lezen; zie [SECURITY.md](SECURITY.md).
 - **`local_only` verbergt de inhoud, niet het bestaan van het account.** `mail_accounts` toont de
   account-id, de naam en het e-mailadres van elk account; `mail_privacy_status` toont het profiel per
   account. `mail_audit` toont auditregels van alle accounts: gebeurtenis, account-id, actie-id en een

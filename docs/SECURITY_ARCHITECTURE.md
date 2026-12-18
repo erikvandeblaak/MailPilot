@@ -90,7 +90,7 @@ flowchart LR
 |---|---|---|
 | G1 mailserver of Gmail-API → MailPilot | headers, tekst, HTML, bijlagenamen | Onbetrouwbaar. Sanering voor weergave en AI-uitvoer in `mailpilot-core/src/sanitize.rs`; HTML wordt tekst, nooit gerenderd (`mailpilot-imap/src/mime.rs`); TLS verplicht met certificaatcontrole (`mailpilot-imap/src/tls.rs`; voor Gmail dezelfde TLS-configuratie via `mailpilot-gmail/src/api.rs`) [geïmplementeerd]. Voor IMAP en SMTP kan de controle met `ca_file` worden vastgepind op één CA (§6). |
 | G2 AI-client ↔ MCP-server | toolaanroepen en -resultaten | Onbetrouwbaar in beide richtingen. Strikte parsing van id's (`ids.rs`) en adressen (`model.rs`); begrenzing per privacyprofiel in `MailService` (`ai_gate`, `content_policy`, `action_view_for`) [geïmplementeerd]. |
-| G2b agent-shell of script ↔ CLI | uitvoer van `mailpilot …` zonder interactieve terminal of binnen een AI-agent (`Interface::Cli`) | Niet vertrouwd: kan niet goedkeuren of instellingen wijzigen; het privacyprofiel geldt bij `inbox`, `sent`, `search` en `read` [geïmplementeerd]. Een deel van de CLI filtert nog niet (§5). |
+| G2b agent-shell of script ↔ CLI | uitvoer van `mailpilot …` zonder interactieve terminal of binnen een AI-agent (`Interface::Cli`) | Niet vertrouwd: kan niet goedkeuren of instellingen wijzigen; het privacyprofiel geldt bij `inbox`, `sent`, `search`, `read`, `drafts list|show`, `approvals list`, `followups`, `statistics` en `audit` [geïmplementeerd]; restpunten in §5. |
 | G3 processen ↔ database | acties, goedkeuringen, auditregels | Overgangen met compare-and-swap in `BEGIN IMMEDIATE` (`mailpilot-storage/src/lib.rs`) [geïmplementeerd]. **Geen grens tegen processen van dezelfde gebruiker**, zie §8. |
 | G4 gebruiker ↔ vertrouwde interface | weergave van de actie, toetsaanslag | De interface eist een echte TTY op stdin en stdout en weigert in een gedetecteerde AI-agentomgeving (`mailpilot-cli/src/term.rs`, `require_human`); goedkeuren vraagt een willekeurige bevestigingscode [geïmplementeerd]. De weergave toont alles wat het gevolg bepaalt volledig, met stuurtekens en onzichtbare tekens als zichtbare markering (`approval::preview_nl`, `sanitize::visible`) [geïmplementeerd]. |
 | G5 AI-client ↔ AI-provider | alles wat de MCP-server teruggeeft | Buiten bereik van MailPilot. Alleen te beperken door minder terug te geven: privacyprofielen (§5). |
@@ -237,11 +237,12 @@ Wat er per profiel gebeurt:
 
 Wat nog **niet** sluit (zie ook [../PRIVACY.md](../PRIVACY.md)):
 
-- De CLI-opdrachten `drafts list|show`, `approvals list`, `followups`, `statistics` en `audit` krijgen geen `Interface` mee en tonen lokale gegevens ongefilterd, ook als de CLI als `Cli` draait. Een agent met shelltoegang leest zo concepten, voorvertoningen van verzendvoorstellen en gesynchroniseerde metadata, ook van een LocalOnly-account.
-- `mail_accounts`, `mail_privacy_status` en `mail_audit` noemen ook LocalOnly-accounts (id, bij `mail_accounts` het adres; in het auditlog concept- en actie-id's).
-- Een voorstel voor een mailboxwijziging op een LocalOnly-account geeft een niet-vertrouwde interface een foutmelding, maar de actie is dan al aangemaakt (`prepare_mailbox` roept `ai_gate` niet aan).
-- Annuleren (`cancel`) controleert geen zichtbaarheid.
+- `mail_privacy_status` noemt bewust ook de id van een LocalOnly-account (met het label 'Alleen lokaal'), zodat de AI-client kan uitleggen waarom het ontbreekt; adres en berichten blijven verborgen.
+- `mail_security_status` telt openstaande goedkeuringen en onbekende uitkomsten over alle accounts en toont de laatste geweigerde acties zonder account-id, ook die van een LocalOnly-account.
+- Een agent met shelltoegang kan de database rechtstreeks lezen ([ZELFDE-GEBRUIKER], §8).
 - Het onderscheid tussen `Cli` en `CliInteractive` berust op een TTY-controle en omgevingsvariabelen. Een agent die een pseudo-terminal gebruikt en die variabelen wist, wordt als mens gezien ([ZELFDE-GEBRUIKER]).
+
+Gesloten (eerder hier als open vermeld): de CLI-opdrachten `drafts list|show`, `approvals list`, `followups`, `statistics` en `audit` filteren via de `*_for`-functies (tests `untrusted_cli_*`); `mail_accounts` en `mail_audit` tonen geen LocalOnly-accounts meer; `prepare_mailbox` roept `ai_gate` aan vóór het aanmaken van de actie en `cancel` controleert zichtbaarheid (`local_only_actions_can_be_neither_created_nor_cancelled_by_untrusted_interfaces`).
 
 ### De AI kan modus en profiel niet wijzigen
 
@@ -321,7 +322,7 @@ Dit is een bewuste keuze, geen vergissing: zie [adr/0004-geen-daemon-approval-vi
 
 - **De controles op hash en interface zijn consistentiecontroles, geen cryptografische.** Er is geen sleutel die de MCP-server niet kent. `get_approval_in` weigert een goedkeuring met een onbekende interfacewaarde; een aanvaller schrijft dan eenvoudig `tui`.
 - **De TTY-eis en de agent-detectie** [geïmplementeerd] houden een AI-client tegen die MailPilot met omgeleide invoer of vanuit zijn eigen shell aanroept. Ze houden geen pseudo-terminal tegen, en de detectie berust op omgevingsvariabelen die een proces kan wissen. Hetzelfde onderscheid bepaalt of de CLI onder het privacyprofiel valt.
-- **Het privacyprofiel sluit niet overal.** Zie §5: een deel van de CLI filtert niet, en een agent met shelltoegang kan de database ook rechtstreeks lezen.
+- **Het privacyprofiel sluit niet overal.** Zie §5: `mail_privacy_status` en `mail_security_status` laten iets over LocalOnly-accounts zien, en een agent met shelltoegang kan de database rechtstreeks lezen.
 - **TLS-interceptie** door software met een rootcertificaat in de certificaatopslag wordt alleen opgemerkt bij servers met `ca_file` (§6).
 - **Geen homograafcontrole.** Uitgaande adressen moeten uit afdrukbare ASCII bestaan, dus een domein met niet-Latijnse letters kan alleen in punycode (`xn--…`) voorkomen en is dan als zodanig zichtbaar. Lookalikes binnen ASCII (`rn` tegenover `m`, `l` tegenover `1`, een ander topleveldomein) worden niet herkend.
 - **De preview is tekst.** De MCP-server geeft dezelfde preview aan de AI-client; of die hem volledig en ongewijzigd aan de gebruiker toont, bepaalt MailPilot niet. Alleen het scherm van de vertrouwde interface telt als "getoond".
@@ -455,6 +456,9 @@ Elk punt hieronder is in de code opgelost. De kolom Test noemt de geautomatiseer
 | Gat | Oplossing | Test |
 |---|---|---|
 | Applicatieservices, executor, MCP-server, TUI en IMAP-provider bestonden nog niet | geïmplementeerd | zie "Stand van de implementatie" |
+| CLI-opdrachten `drafts list|show`, `approvals list`, `followups`, `statistics`, `audit` pasten het privacyprofiel niet toe | `*_for`-functies met `cmd::local_iface()` | `untrusted_cli_gets_the_same_privacy_as_mcp`, `untrusted_cli_followups_and_statistics_follow_the_profile`, `untrusted_cli_metadata_only_masks_draft_and_action_text` |
+| Mailboxvoorstel op een LocalOnly-account maakte toch een actie; annuleren zonder zichtbaarheidscontrole | `ai_gate` vóór het aanmaken; `cancel` geeft 'niet gevonden' | `local_only_actions_can_be_neither_created_nor_cancelled_by_untrusted_interfaces` |
+| `drafts push` vervangde een eerdere kopie bij de provider (IMAP `UID EXPUNGE`, Gmail overschrijven) en negeerde het privacyprofiel | elke push maakt een nieuwe kopie; `ai_gate` | `pushing_again_adds_a_copy_and_removes_nothing`, `provider_drafts_are_created_never_overwritten_or_deleted`, `provider_drafts_follow_the_privacy_profile_for_untrusted_interfaces` |
 | Auditregels werden nergens geschreven | `MailService` schrijft een regel bij elke stap (§3) | `full_flow_read_draft_reject_approve_send` |
 | `From` werd niet vergeleken met het adres van het account | `prepare_send` en de uitvoering weigeren een afwijkende afzender; de afzender wordt altijd uit de accountconfiguratie genomen | `approved_snapshot_is_sent_exactly_once`, `ai_flow_never_sends_and_cannot_choose_sender` |
 | De modus werd bij uitvoering niet opnieuw gecontroleerd | beleid opnieuw gecontroleerd bij goedkeuren en bij uitvoeren | `switching_back_to_draft_mode_blocks_approved_execution` |
@@ -475,8 +479,7 @@ Elk punt hieronder is in de code opgelost. De kolom Test noemt de geautomatiseer
 |---|---|
 | Geen bescherming tegen processen van dezelfde gebruiker | §8; THREAT_MODEL D22 |
 | Niets is live geverifieerd (mailprovider, Gmail, AI-clients, dashboard in een echte terminal) | Stand van de implementatie |
-| CLI-opdrachten `drafts list|show`, `approvals list`, `followups`, `statistics`, `audit` passen het privacyprofiel niet toe | §5 |
-| `mail_accounts`, `mail_privacy_status`, `mail_audit` noemen LocalOnly-accounts; mailboxvoorstel op een LocalOnly-account maakt toch een actie; annuleren zonder zichtbaarheidscontrole | §5 |
+| `mail_privacy_status` noemt de id van LocalOnly-accounts (bewust); `mail_security_status` telt en toont geweigerde acties over alle accounts | §5 |
 | Bevestigingscode van het dashboard zonder rejection sampling | §3 |
 | TLS-interceptie wordt zonder `ca_file` niet opgemerkt; voor Gmail is er geen `ca_file` | §6; THREAT_MODEL D25 |
 | Gmail: geen BCC; het adres wordt niet vergeleken met het Google-account; alleen tegen een nagebootste API getest | [GMAIL_SETUP.md](GMAIL_SETUP.md) |

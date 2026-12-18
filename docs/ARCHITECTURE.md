@@ -177,14 +177,15 @@ Bekende gaten in deze laag (zie ook [../PRIVACY.md](../PRIVACY.md)):
 - Een aantal servicefuncties krijgt geen `Interface` mee en filtert dus niet zelf: `drafts`,
   `get_draft`, `followups`, `unanswered`, `statistics`, `pending`, `action`. De MCP-server filtert de
   uitkomst daarvan zelf (`ai_metadata_allowed`, `action_view_for`, `statistics_ai`, `draft_out_for`).
-  De CLI doet dat **niet**: `drafts list|show`, `approvals list`, `followups`, `statistics` en `audit`
-  tonen lokale gegevens ongefilterd, ook als de CLI als `cli` (niet-vertrouwd) draait.
-- `prepare_mailbox` roept de privacypoort niet aan vóór het aanmaken van de actie. Voor een
-  `local_only`-account krijgt een niet-vertrouwde interface daarna een foutmelding in plaats van de
-  actieweergave, maar de actie bestaat dan al.
-- `cancel` controleert geen zichtbaarheid: annuleren kan vanuit elke interface met elke actie-id.
-- `mail_accounts`, `mail_privacy_status`, `mail_security_status` en `mail_audit` filteren niet op
-  profiel.
+  De CLI gebruikt daarvoor de `*_for`-varianten met `cmd::local_iface()`: `drafts_for`,
+  `pending_views`, `followups_for`, `statistics_for`, `audit_for` (tests `untrusted_cli_*` in
+  `service_flow.rs`).
+- `prepare_mailbox` roept de privacypoort aan vóór het aanmaken van de actie, en `cancel` behandelt een
+  actie van een `local_only`-account voor een niet-vertrouwde interface als niet bestaand
+  (`local_only_actions_can_be_neither_created_nor_cancelled_by_untrusted_interfaces`).
+- `mail_accounts` en `mail_audit` filteren op profiel. `mail_privacy_status` noemt bewust ook de id
+  van een `local_only`-account; `mail_security_status` telt en toont geweigerde acties over alle
+  accounts.
 - Voor de modus Automation bestaat nog geen regelmechanisme; `evaluate` behandelt haar als Approval.
 - `save_provider_draft` wordt alleen door de CLI aangeroepen (`mailpilot drafts push <id>`), niet door
   MCP, dashboard of app. Het beleid staat het alleen toe met `allow_provider_drafts = true` en nooit in

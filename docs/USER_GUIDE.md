@@ -258,8 +258,8 @@ allow_provider_drafts = true
 - Alleen getest tegen een nagebootste IMAP-server en een nagebootste Gmail-API; niet met een echte
   server, een echt Google-account of een echte Thunderbird.
 
-Let op: `drafts list` en `drafts show` passen het privacyprofiel niet toe; zie
-[../PRIVACY.md](../PRIVACY.md).
+Draait de opdracht niet in uw eigen interactieve terminal, dan passen `drafts list` en
+`drafts show` het privacyprofiel toe, net als `inbox` en `read`; zie [../PRIVACY.md](../PRIVACY.md).
 
 ### Overzicht en analyse
 
