@@ -143,15 +143,14 @@ instelling uit staat.
   `approvals list`, `followups`, `statistics` en `audit` passen het privacyprofiel toe zodra ze niet
   in uw eigen interactieve terminal draaien (script, pipe, `--json` in de shell van een AI-agent).
   Een agent met shelltoegang kan wel de database zelf lezen; zie [SECURITY.md](SECURITY.md).
-- **`local_only` verbergt de inhoud, niet het bestaan van het account.** `mail_accounts` toont de
-  account-id, de naam en het e-mailadres van elk account; `mail_privacy_status` toont het profiel per
-  account. `mail_audit` toont auditregels van alle accounts: gebeurtenis, account-id, actie-id en een
-  korte toelichting (bijvoorbeeld "concept <id>"), geen onderwerpen of berichttekst.
-- **Een voorstel voor een mailboxwijziging op een `local_only`-account** (`mail_prepare_archive` en
-  dergelijke) geeft een foutmelding terug en toont niets, maar de actie is op dat moment al
-  aangemaakt en verschijnt bij uw goedkeuringen. Er wordt niets uitgevoerd zonder uw goedkeuring.
-- **Annuleren kan vanuit elke interface.** Een AI-client die de id van een actie kent, kan die
-  annuleren, ook als de actie bij een `local_only`-account hoort.
+- **`local_only` verbergt de inhoud, en bijna helemaal het bestaan van het account.** `mail_accounts`
+  en `mail_audit` laten een `local_only`-account weg. `mail_privacy_status` noemt wel de account-id
+  met het label 'Alleen lokaal', zodat de AI-client kan uitleggen waarom het ontbreekt; adres en
+  berichten blijven verborgen. `mail_security_status` telt openstaande goedkeuringen over alle accounts
+  en toont de laatste geweigerde acties zonder account-id.
+- **Acties op een `local_only`-account** kan een AI-client niet voorstellen, niet annuleren en niet
+  zien: een voorstel wordt geweigerd voordat er een actie bestaat, en een bestaande actie geldt als
+  niet gevonden. Hetzelfde geldt voor concepten van dat account (`drafts push`, `drafts delete`).
 - **De niet-vertrouwde CLI wordt herkend aan de omgeving.** MailPilot beschouwt de CLI als vertrouwd
   als stdin en stdout een terminal zijn en er geen bekende omgevingsvariabele van een AI-agent is
   gezet. Een agent die een pseudo-terminal gebruikt en die variabelen wist, krijgt de volledige

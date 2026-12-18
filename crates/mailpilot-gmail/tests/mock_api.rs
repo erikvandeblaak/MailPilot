@@ -542,3 +542,40 @@ async fn provider_drafts_need_the_compose_scope() {
     assert_eq!(e.kind, ErrorKind::Authorization);
     assert!(st.lock().map(|m| m.requests.is_empty()).unwrap_or(false));
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn provider_draft_keeps_bcc_and_refuses_another_account() {
+    let (p, st) = setup(Access::Compose).await;
+    let mut d = gmail_draft("Met bcc");
+    d.bcc = vec![
+        MailAddress::outgoing("archief@client.example", None).unwrap_or_else(|e| panic!("{e}")),
+    ];
+    ok(p.save_draft(&d).await);
+    let reqs = st.lock().map(|m| m.requests.clone()).unwrap_or_default();
+    let body: Value =
+        serde_json::from_str(&reqs[reqs.len() - 1].2).unwrap_or_else(|e| panic!("{e}"));
+    let raw = body["message"]["raw"].as_str().unwrap_or_default();
+    let raw = URL_SAFE_NO_PAD
+        .decode(raw.trim_end_matches('='))
+        .unwrap_or_else(|e| panic!("{e}"));
+    let raw = String::from_utf8_lossy(&raw);
+    assert!(
+        raw.contains("Bcc:") && raw.contains("archief@client.example"),
+        "{raw}"
+    );
+
+    let n = reqs.len();
+    let mut other = gmail_draft("x");
+    other.account = AccountId::new("ander").unwrap_or_else(|e| panic!("{e}"));
+    let e = p
+        .save_draft(&other)
+        .await
+        .err()
+        .unwrap_or_else(|| panic!("must refuse"));
+    assert_eq!(e.kind, ErrorKind::PolicyViolation);
+    assert_eq!(
+        st.lock().map(|m| m.requests.len()).unwrap_or(0),
+        n,
+        "nothing sent"
+    );
+}

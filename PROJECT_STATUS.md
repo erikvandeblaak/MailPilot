@@ -36,7 +36,7 @@ getest tegen nagebootste servers, een nagebootste provider of een testterminal.
 | IMAP-provider (async-imap, TLS/STARTTLS, MOVE/UIDPLUS, UIDVALIDITY-controle) | G, AT tegen lokale TLS-testserver (volledig op Linux/CI; op deze Windows-machine grotendeels overgeslagen, zie hieronder) — **LV: nee** | `crates/mailpilot-imap/src/imap.rs` |
 | `ca_file` per `[accounts.x.imap]`/`[accounts.x.smtp]` (alleen die CA vertrouwd; hostnaamcontrole blijft aan) | G, AT (IMAP: `untrusted_certificate_is_rejected`, `intercepted_tls_is_refused_for_pinned_server`) — **LV: nee** | `mailpilot-imap/src/tls.rs`, `smtp.rs` |
 | SMTP-verzending (lettre 0.11.26, uitkomstclassificatie, geen auto-retry) | G, AT (unit) — **LV: nee** | `mailpilot-imap/src/smtp.rs` |
-| MIME parse/build (CRLF, geen Bcc-header, threading) | G, AT | `mailpilot-imap/src/mime.rs` |
+| MIME parse/build (CRLF, geen Bcc-header bij verzenden, wel in de conceptkopie van `drafts push`, threading) | G, AT | `mailpilot-imap/src/mime.rs` |
 | Gmail-provider (REST-API, lezen, zoeken, conversaties, labels, archiveren, prullenbak, verzenden) | G, AT **alleen tegen een lokale nagebootste API** (`tests/mock_api.rs`) — **LV: nee** | `crates/mailpilot-gmail/src/{api,provider}.rs` |
 | Gmail-OAuth (loopback op 127.0.0.1, PKCE S256, `state`) en `mailpilot accounts add-gmail` | G; AT alleen voor PKCE, de autorisatie-URL en het ontleden van de redirect (unit). De volledige browserstroom, token-uitwisseling en intrekken bij Google: **NV** | `mailpilot-gmail/src/oauth.rs`, `mailpilot-cli/src/setup.rs` |
 | MCP-server (rmcp 3.12, 36 tools, stdio) | G, AT (protocoltests + vijandige scenario's) — Claude Code/Codex live: **NV** | `crates/mailpilot-mcp` |
@@ -57,7 +57,7 @@ Gemeten op 2026-12-18 (`drafts push` samengevoegd met macOS en de Claude Desktop
 
 | Opdracht | Windows 11 | WSL Ubuntu 24.04 |
 |---|---|---|
-| `cargo test --workspace --no-fail-fast` | **321 geslaagd, 0 gefaald, 1 genegeerd** (sleutelbostest, vraagt een ontgrendelde sleutelbos) | **321 geslaagd, 0 gefaald, 1 genegeerd** |
+| `cargo test --workspace --no-fail-fast` | **325 geslaagd, 0 gefaald, 1 genegeerd** (sleutelbostest, vraagt een ontgrendelde sleutelbos) | **325 geslaagd, 0 gefaald, 1 genegeerd** |
 | `cargo clippy --workspace --all-targets -- -D warnings` | schoon | schoon |
 | `cargo deny check` (cargo-deny 0.22.1) | advisories ok, bans ok, licenses ok, sources ok (gemeten 2026-11-29) | — |
 | `cargo fmt --all -- --check` | schoon | schoon |
@@ -66,9 +66,10 @@ Bij deze meting is niet vastgesteld of Norton op Windows de TLS-verbinding van d
 onderschepte (dan stoppen die tests vroeg); in WSL zijn ze volledig uitgevoerd (zie de kanttekening
 hieronder).
 
-Verdeling van de (eerdere) 229 tests op Windows — inmiddels 233 door extra regressietests: app 13 + 8 (`adversarial_service`) + 17 (`service_flow`),
-cli 6, core 60 + 22 (`adversarial`), gmail 8 + 6 (`mock_api`), imap 22 + 7 (`imap_server`),
-mcp 9 (`adversarial_mcp`) + 7 (`protocol`), storage 22 + 10 (`adversarial`), tui 2 + 10 (`render`).
+Verdeling van de 325 tests op Windows (2026-12-18): app 19 (+1 genegeerd) + 8 (`adversarial_service`) +
+37 (`service_flow`), cli 7, core 64 + 22 (`adversarial`), gmail 8 + 9 (`mock_api`), gui 45 + 7
+(`config`), imap 23 + 12 (`imap_server`), mcp 9 (`adversarial_mcp`) + 8 (`protocol`), storage 23 + 10
+(`adversarial`), tui 2 + 12 (`render`).
 
 **Kanttekening bij het Windows-cijfer.** Op deze ontwikkelmachine onderschept Norton ook
 TLS-verbindingen naar localhost. De protocoltests in `crates/mailpilot-imap/tests/imap_server.rs`

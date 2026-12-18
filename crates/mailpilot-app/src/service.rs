@@ -998,6 +998,7 @@ impl MailService {
     /// Delete a local draft (no provider change).
     pub fn delete_draft(&self, id: &str, iface: Interface) -> Result<()> {
         let d = self.get_draft(id)?;
+        self.ai_gate(&d.draft.account, iface)?;
         self.with_store(|s| s.delete_draft(id))?;
         self.audit(
             "draft.deleted",

@@ -303,12 +303,34 @@ pub fn build_outgoing(
     signature: Option<&str>,
     date: Timestamp,
 ) -> Result<OutgoingMessage> {
-    draft.validate()?;
     if !draft.has_recipients() {
         return Err(MailPilotError::validation(
             "Het bericht heeft geen ontvangers.",
         ));
     }
+    build(draft, message_id, signature, date, false)
+}
+
+/// Build the copy of a draft that is stored in the provider's Drafts folder (`drafts push`).
+/// Unlike [`build_outgoing`] it keeps the Bcc recipients as a `Bcc` header — a draft has no
+/// SMTP envelope, and the mail client that later sends it reads Bcc from the header — and it
+/// accepts a draft without recipients (a draft may be unfinished). Never use this for sending.
+pub fn build_draft_copy(
+    draft: &DraftMessage,
+    message_id: &str,
+    date: Timestamp,
+) -> Result<Vec<u8>> {
+    Ok(build(draft, message_id, None, date, true)?.rfc5322)
+}
+
+fn build(
+    draft: &DraftMessage,
+    message_id: &str,
+    signature: Option<&str>,
+    date: Timestamp,
+    bcc_header: bool,
+) -> Result<OutgoingMessage> {
+    draft.validate()?;
     if !mailpilot_core::model::is_valid_message_id(message_id) {
         return Err(MailPilotError::internal(
             "Ongeldige Message-ID gegenereerd.",
@@ -339,6 +361,9 @@ pub fn build_outgoing(
     }
     if !draft.cc.is_empty() {
         b = b.cc(blist(&draft.cc));
+    }
+    if bcc_header && !draft.bcc.is_empty() {
+        b = b.bcc(blist(&draft.bcc));
     }
     if let Some(irt) = &draft.in_reply_to {
         b = b.in_reply_to(strip(irt));
@@ -526,12 +551,45 @@ JVBERi0xLjQK\r\n\
     }
 
     #[test]
+    fn draft_copy_keeps_bcc_as_header_and_allows_no_recipients() {
+        // `drafts push`: the mail client that sends the draft later reads Bcc from the header.
+        let now = Timestamp::from_second(1_800_000_000).unwrap_or_else(|e| panic!("{e}"));
+        let raw = build_draft_copy(&draft(), "<draft-1@example.nl>", now)
+            .unwrap_or_else(|e| panic!("{e}"));
+        let text = String::from_utf8_lossy(&raw);
+        assert!(
+            text.contains("Bcc: <archief@example.nl>") || text.contains("Bcc: archief@example.nl"),
+            "{text}"
+        );
+        assert!(text.contains("Message-ID: <draft-1@example.nl>"), "{text}");
+
+        let mut empty = draft();
+        empty.to.clear();
+        empty.cc.clear();
+        empty.bcc.clear();
+        let raw =
+            build_draft_copy(&empty, "<draft-2@example.nl>", now).unwrap_or_else(|e| panic!("{e}"));
+        let text = String::from_utf8_lossy(&raw);
+        let headers = text
+            .split("\r\n\r\n")
+            .next()
+            .unwrap_or_default()
+            .to_ascii_lowercase();
+        assert!(
+            !headers.contains("\nto:") && !headers.starts_with("to:"),
+            "no placeholder recipient: {text}"
+        );
+        // Sending still refuses a message without recipients.
+        assert!(build_outgoing(&empty, "<act-2@example.nl>", None, now).is_err());
+    }
+
+    #[test]
     fn builds_threaded_message_without_bcc_header() {
         let now = Timestamp::from_second(1_800_000_000).unwrap_or_else(|e| panic!("{e}"));
         let out = build_outgoing(
             &draft(),
             "<act-1@example.nl>",
-            Some("Erik\r\nvandeblaak.com"),
+            Some("Erik\r\nvoorbeeld.example"),
             now,
         )
         .unwrap_or_else(|e| panic!("{e}"));
@@ -568,7 +626,7 @@ JVBERi0xLjQK\r\n\
         assert_eq!(parsed.subject(), Some("Re: Offerte voor hét project"));
         let body = parsed.body_text(0).unwrap_or_default();
         assert!(body.contains("Beste Ján,"));
-        assert!(body.contains("vandeblaak.com"));
+        assert!(body.contains("voorbeeld.example"));
     }
 
     #[test]

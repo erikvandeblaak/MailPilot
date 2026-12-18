@@ -1515,11 +1515,12 @@ async fn provider_drafts_are_refused_in_observer_mode_even_when_allowed() {
 #[tokio::test]
 async fn pushing_an_unknown_draft_is_not_found() {
     let (svc, state, _d) = provider_draft_setup(SecurityMode::Draft, true);
-    assert!(
-        svc.save_provider_draft("bestaat-niet", Interface::CliInteractive)
-            .await
-            .is_err()
-    );
+    let e = svc
+        .save_provider_draft("bestaat-niet", Interface::CliInteractive)
+        .await
+        .err()
+        .unwrap_or_else(|| panic!("must fail"));
+    assert_eq!(e.kind, mailpilot_core::ErrorKind::NotFound, "{}", e.message);
     assert!(provider_calls(&state).is_empty());
 }
 
@@ -1606,4 +1607,24 @@ async fn local_only_actions_can_be_neither_created_nor_cancelled_by_untrusted_in
     assert_eq!(pending[0].id, own_id);
     assert_eq!(pending[0].status, ActionStatus::AwaitingApproval);
     ok(svc.cancel(&own_id, Interface::Tui));
+}
+
+#[tokio::test]
+async fn local_only_drafts_cannot_be_deleted_by_untrusted_interfaces() {
+    let dir = tempfile::tempdir().unwrap_or_else(|e| panic!("{e}"));
+    let mut c = cfg(SecurityMode::Draft);
+    c.privacy.profile = PrivacyProfile::LocalOnly;
+    let (svc, _state) = testkit::service(c, dir.path());
+    let id = local_draft(&svc);
+    for iface in [
+        Interface::Mcp,
+        Interface::Cli,
+        Interface::Automation,
+        Interface::GuiUntrusted,
+    ] {
+        assert!(svc.delete_draft(&id, iface).is_err(), "{iface:?}");
+    }
+    assert!(svc.get_draft(&id).is_ok(), "draft still there");
+    ok(svc.delete_draft(&id, Interface::CliInteractive));
+    assert!(svc.get_draft(&id).is_err());
 }

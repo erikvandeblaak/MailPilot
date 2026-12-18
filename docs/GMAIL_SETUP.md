@@ -232,7 +232,8 @@ vooraf noemen ze niet.)
 
 - **Niet live geverifieerd.** Zie de statustabel bovenaan.
 - **Geen BCC.** De Gmail-API leidt de ontvangers af uit de headers van het bericht en MailPilot
-  schrijft nooit een Bcc-header. Een verzendvoorstel voor een concept met BCC-ontvangers wordt
+  schrijft bij verzenden nooit een Bcc-header (alleen in een conceptkopie van `drafts push`, die
+  Gmail zelf verstuurt). Een verzendvoorstel voor een concept met BCC-ontvangers wordt
   daarom al bij het voorstellen geweigerd: `BCC wordt bij Gmail-accounts in deze versie niet
   ondersteund. Verwijder de BCC-ontvangers of zet ze in CC.` Een concept met BCC kunt u wel opslaan.
 - **Het adres wordt niet gecontroleerd.** MailPilot geeft het ingevoerde Gmail-adres als hint mee aan

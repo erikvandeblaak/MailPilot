@@ -464,6 +464,11 @@ impl MailProvider for GmailProvider {
     }
 
     async fn save_draft(&self, draft: &DraftMessage) -> Result<String> {
+        if draft.account != self.account {
+            return Err(MailPilotError::policy(
+                "Concept hoort bij een ander account.",
+            ));
+        }
         if !self.access.allows_drafts() {
             return Err(MailPilotError::new(
                 mailpilot_core::ErrorKind::Authorization,
@@ -471,12 +476,8 @@ impl MailProvider for GmailProvider {
             ));
         }
         let mid = format!("<draft-{}@mailpilot.local>", uuid::Uuid::new_v4().simple());
-        let mut d = draft.clone();
-        if !d.has_recipients() {
-            d.to = vec![d.from.clone()];
-        }
-        let out = mailpilot_imap::mime::build_outgoing(&d, &mid, None, Timestamp::now())?;
-        let body = json!({"message": {"raw": Self::raw_b64(&out.rfc5322)}});
+        let raw = mailpilot_imap::mime::build_draft_copy(draft, &mid, Timestamp::now())?;
+        let body = json!({"message": {"raw": Self::raw_b64(&raw)}});
         let r = self
             .api
             .call_once::<DraftResp>(Method::POST, "/drafts", &body)

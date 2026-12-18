@@ -43,6 +43,8 @@ Eerste versie, in ontwikkeling. Er is nog geen release uitgebracht.
   `[security] allow_provider_drafts = true` en nooit in Observer. Elke push maakt een nieuwe kopie;
   een eerdere kopie wordt nooit vervangen of verwijderd (die kan in een andere client bewerkt zijn).
   Het privacyprofiel geldt: buiten een vertrouwde interface wordt een `local_only`-account geweigerd.
+  BCC blijft als `Bcc`-header in de kopie staan; een concept zonder ontvanger krijgt geen
+  nep-ontvanger meer.
   Tests tegen de nagebootste IMAP-server en Gmail-API en voor het beleid; niet geverifieerd met een
   echte server of mailclient.
 

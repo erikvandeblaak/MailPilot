@@ -918,14 +918,8 @@ impl MailProvider for ImapProvider {
                 ),
                 domain
             );
-        let mut tmp = draft.clone();
-        if tmp.to.is_empty() && tmp.cc.is_empty() && tmp.bcc.is_empty() {
-            // A provider draft may be incomplete; use the sender as placeholder recipient
-            // only for building, never for sending (drafts are not sent from here).
-            tmp.to = vec![tmp.from.clone()];
-        }
-        let out = mime::build_outgoing(&tmp, &mid, None, Timestamp::now())?;
-        self.append_to(FolderRole::Drafts, "(\\Draft \\Seen)", &out.rfc5322)
+        let raw = mime::build_draft_copy(draft, &mid, Timestamp::now())?;
+        self.append_to(FolderRole::Drafts, "(\\Draft \\Seen)", &raw)
             .await?;
         Ok(mid)
     }

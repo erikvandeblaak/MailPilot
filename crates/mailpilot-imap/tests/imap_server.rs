@@ -741,7 +741,8 @@ async fn provider_draft_lands_in_the_drafts_folder() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn provider_draft_without_recipients_is_still_stored() {
-    // A draft may be incomplete; the sender is used as placeholder recipient for building only.
+    // A draft may be unfinished: it is stored without a To header, not with the sender as
+    // placeholder recipient (that would mail the user when the draft is sent from elsewhere).
     let ca = make_ca();
     let (port, state) = server(&ca, "MOVE UIDPLUS SPECIAL-USE").await;
     if intercepted(port, &ca).await {
@@ -754,9 +755,36 @@ async fn provider_draft_without_recipients_is_still_stored() {
     );
     let drafts = drafts_folder(&state);
     assert_eq!(drafts.len(), 1);
+    let headers = drafts[0]
+        .split("\r\n\r\n")
+        .next()
+        .unwrap_or_default()
+        .to_ascii_lowercase();
     assert!(
-        drafts[0].contains("To: <erik@example.test>")
-            || drafts[0].contains("To: erik@example.test"),
+        !headers.contains("\nto:") && !headers.starts_with("to:"),
+        "{}",
+        drafts[0]
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn provider_draft_keeps_bcc_recipients() {
+    // The copy in Drafts carries a Bcc header, so a mail client that sends it later reaches the
+    // Bcc recipients too.
+    let ca = make_ca();
+    let (port, state) = server(&ca, "MOVE UIDPLUS SPECIAL-USE").await;
+    if intercepted(port, &ca).await {
+        return;
+    }
+    let p = provider(port, Some(&ca), PASSWORD);
+    let mut d = draft(acct(), &["klant@client.example"], "Met bcc", "Tekst");
+    d.bcc = vec![
+        MailAddress::outgoing("archief@client.example", None).unwrap_or_else(|e| panic!("{e}")),
+    ];
+    ok(p.save_draft(&d).await);
+    let drafts = drafts_folder(&state);
+    assert!(
+        drafts[0].contains("Bcc:") && drafts[0].contains("archief@client.example"),
         "{}",
         drafts[0]
     );

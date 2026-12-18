@@ -248,6 +248,8 @@ allow_provider_drafts = true
   kopie: u kunt die in de andere mailclient hebben aangepast, en bij Gmail is een verwijderd concept
   meteen definitief weg. Pusht u hetzelfde concept opnieuw, dan meldt MailPilot dat de vorige kopie
   nog in de map staat; verwijder die zo nodig zelf in uw mailclient.
+- BCC-ontvangers staan in de kopie als `Bcc`-regel, zodat de mailclient die het concept later
+  verstuurt ze ook bereikt. Een concept zonder ontvanger wordt ook opgeslagen (zonder `To`).
 - Het concept is platte tekst, met de handtekening van het account als tekst. Een HTML-handtekening
   met logo of foto voegt MailPilot niet toe, en een mailclient als Thunderbird zet zijn eigen
   handtekening niet onder een concept dat al bestaat.
