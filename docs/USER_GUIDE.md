@@ -275,8 +275,9 @@ Draait de opdracht niet in uw eigen interactieve terminal, dan passen `drafts li
 `mailpilot sync` uit voor actuele uitkomsten. Een ontbrekend antwoord in MailPilot bewijst niet dat er
 niet via een ander kanaal is gereageerd.
 
-`followups`, `statistics`, `approvals list` en `audit` tonen lokaal opgeslagen gegevens en passen het
-privacyprofiel niet toe, ook niet in een script of in de shell van een AI-agent.
+`followups`, `statistics`, `approvals list` en `audit` tonen lokaal opgeslagen gegevens. Draaien ze
+niet in uw eigen interactieve terminal (script, shell van een AI-agent), dan passen ze het
+privacyprofiel toe.
 
 ### Beveiliging en privacy
 

@@ -14,11 +14,13 @@ Versie 0.1.0 (ongepubliceerd) · Windows 11, Linux Mint en macOS 12+ · Gemaakt 
 > bestaat, is gemarkeerd als **gepland**. De actuele stand staat in
 > [PROJECT_STATUS.md](PROJECT_STATUS.md).
 >
-> **Nog niet live geverifieerd.** MailPilot is tot nu toe alleen getest met geautomatiseerde tests
-> tegen nagebootste servers. Er is nog geen verbinding gemaakt met een echt Protagonist- of
-> Gmail-account, de MCP-server is nog niet in een echte Claude Code- of Codex-sessie gebruikt en het
-> dashboard is nog niet in een echte terminal bediend. De grafische app is getest met zelftests in
-> de echte webview (Windows 11 en Ubuntu 24.04 via WSLg) tegen nagebootste gegevens, nog niet met
+> **Nog nauwelijks live geverifieerd. Gebruik het niet als enige toegang tot belangrijke mail.**
+> Live getest (2026-12-14, Linux Mint): inloggen op een echte IMAP/SMTP-mailbox, en de inbox lezen
+> in een gesprek via de Claude Desktop-extensie. Al het andere is alleen getest met geautomatiseerde
+> tests tegen nagebootste servers: er is nog niets live voorgesteld, goedgekeurd of verzonden, Gmail
+> is niet met een echt Google-account gebruikt, de MCP-server niet in een echte Claude Code- of
+> Codex-sessie, en het dashboard niet in een echte terminal. De grafische app is getest met zelftests
+> in de echte webview (Windows 11 en Ubuntu 24.04 via WSLg) tegen nagebootste gegevens, nog niet met
 > echte mail.
 
 ## Waarom
@@ -39,7 +41,7 @@ MailPilot is geen sandbox. Lees [SECURITY.md](SECURITY.md) voor wat wel en niet 
 
 | Functie | Geïmplementeerd | Geautomatiseerd getest | Live geverifieerd |
 |---|---|---|---|
-| IMAP/SMTP-accounts (bijvoorbeeld Protagonist), TLS verplicht | ja | ja, tegen een lokale testserver (volledig op Linux/CI) | nee |
+| IMAP/SMTP-accounts (bijvoorbeeld Protagonist), TLS verplicht | ja | ja, tegen een lokale testserver (volledig op Linux/CI) | inloggen IMAP en SMTP: ja (Linux Mint); verzenden: nee |
 | `ca_file`: alleen de eigen CA vertrouwen voor een IMAP- of SMTP-server | ja | ja (IMAP) | nee |
 | Gmail via de REST-API met OAuth (`mailpilot accounts add-gmail`) | ja | alleen tegen een lokale nagebootste API; de OAuth-stroom in de browser niet | nee |
 | Wachtwoorden en tokens in de beveiligde opslag van het besturingssysteem, geen platte tekst | ja | ja | Windows Credential Manager door `doctor` als beschikbaar gemeld |
@@ -58,7 +60,7 @@ MailPilot is geen sandbox. Lees [SECURITY.md](SECURITY.md) voor wat wel en niet 
 | Grafische app MailPilot Desktop (Tauri): lezen, zoeken, schrijven, voorstellen, Claude-activiteit, goedkeuren in een apart venster | ja ([docs/GUI_DESIGN.md](docs/GUI_DESIGN.md)) | ja, zelftests in de echte webview op Windows en Linux (tegen nagebootste gegevens) | nee (niet met echte mail; niet op een echte Mint-desktop) |
 | Logbestand `logs/mailpilot.log` in de datamap | ja | nee | nee |
 | Bijlagen openen, opslaan, meesturen of doorsturen | nee | — | — |
-| Concepten opslaan bij de provider | niet beschikbaar via CLI, dashboard of MCP | — | — |
+| Concept naar de map Concepten op de server (`mailpilot drafts push`, alleen met `allow_provider_drafts = true`) | ja, alleen via de CLI | ja, tegen een lokale testserver en een nagebootste Gmail-API | nee |
 | Installatieprogramma Windows (`setup.exe`, NSIS) en Debian-pakket (`.deb`, Linux Mint 22+) | ja | installatie/verwijdering getest op Windows 11; `.deb` getest met dpkg in WSL | nog niet op een echte Mint-desktop |
 | Installatiescripts (`scripts/windows/install.ps1`, `scripts/linux/install.sh`) | aanwezig in de repository | nee | nee |
 
@@ -402,8 +404,8 @@ Lees [PRIVACY.md](PRIVACY.md), ook voor de bekende beperkingen van de profielen.
   database of de configuratie van MailPilot rechtstreeks bewerken, of de goedkeuringsinterface via
   een pseudo-terminal bedienen. De goedkeuringsstroom beschermt tegen een AI die alleen de MCP-tools
   gebruikt, niet tegen willekeurige code onder uw account. Zie [SECURITY.md](SECURITY.md).
-- **Niets is live geverifieerd**: geen echt mailaccount, geen echte Claude Code- of Codex-sessie, geen
-  echte terminal voor het dashboard.
+- **Bijna niets is live geverifieerd**: alleen inloggen op een echte IMAP/SMTP-mailbox en de inbox lezen via de Claude Desktop-extensie (Linux Mint) zijn live getest. Niet live: voorstellen, goedkeuren,
+  verzenden, Gmail, Claude Code/Codex, het dashboard in een echte terminal.
 - Het terminaldashboard is alleen met een testterminal getest. `mailpilot` zonder opdracht opent in
   een interactieve terminal het dashboard; de sneltoetsen staan in
   [docs/USER_GUIDE.md](docs/USER_GUIDE.md).

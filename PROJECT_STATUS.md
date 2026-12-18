@@ -5,10 +5,12 @@ _Laatst bijgewerkt: 2026-12-03_
 Legenda: **G** = geïmplementeerd · **AT** = geautomatiseerd getest · **HT** = handmatig getest ·
 **LV** = live geverifieerd (echte provider of echte client) · **NV** = nog niet geverifieerd
 
-**Nog nergens live geverifieerd:** er is geen verbinding gemaakt met een echt Protagonist- of
-Gmail-account, MailPilot is niet in een echte Claude Code- of Codex-sessie als MCP-server gebruikt,
-en het dashboard is niet in een echte interactieve terminal bediend. Alles hieronder met "AT" is
-getest tegen nagebootste servers, een nagebootste provider of een testterminal.
+**Weinig live geverifieerd:** alleen wat onder "Live verificatie" staat (inloggen op een echte
+IMAP/SMTP-mailbox, de Claude Desktop-extensie op Linux Mint, de inbox lezen in een gesprek). Er is geen
+verbinding gemaakt met een echt Gmail-account, MailPilot is niet in een echte Claude Code- of
+Codex-sessie als MCP-server gebruikt, er is niets live voorgesteld, goedgekeurd of verzonden, en het
+dashboard is niet in een echte interactieve terminal bediend. Alles hieronder met "AT" is getest tegen
+nagebootste servers, een nagebootste provider of een testterminal.
 
 ## Live verificatie (2026-12-14, Linux Mint)
 

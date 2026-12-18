@@ -56,7 +56,8 @@ Deze eigenschappen staan in de code en worden door tests bewaakt (zie `crates/*/
   besturingssysteem. STARTTLS valt niet terug op een onversleutelde verbinding; de controle is niet
   uit te zetten. Met `ca_file` per IMAP- of SMTP-server vertrouwt MailPilot alleen de opgegeven CA.
 - **Het privacyprofiel geldt voor elke niet-vertrouwde interface**: de MCP-server en de CLI wanneer
-  die niet in uw eigen interactieve terminal draait (bij `inbox`, `sent`, `search` en `read`). Een
+  die niet in uw eigen interactieve terminal draait (bij alle opdrachten die e-mail of lokaal
+  opgeslagen gegevens tonen, en bij `drafts push` en `drafts delete`). Een
   account met `local_only` is voor MCP-tools onzichtbaar; bij `metadata_only` gaat er geen
   berichttekst mee, ook niet via concepten, voorvertoningen of signalen. De uitzonderingen staan in
   [PRIVACY.md](PRIVACY.md).
@@ -98,12 +99,15 @@ Deze eigenschappen staan in de code en worden door tests bewaakt (zie `crates/*/
   systeem (waargenomen: Norton op Windows) kan het verkeer met de mailserver inzien, inclusief het
   wachtwoord. MailPilot merkt dat alleen bij servers met `ca_file`; voor de Gmail-API bestaat die
   optie niet. Zie [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
-- **Een deel van de CLI past het privacyprofiel niet toe**: `drafts list|show`, `approvals list`,
-  `followups`, `statistics` en `audit`.
-- **Niets is live geverifieerd.** De eigenschappen hierboven worden door geautomatiseerde tests
-  bewaakt tegen nagebootste servers. MailPilot is nog niet gebruikt met een echt Protagonist- of
-  Gmail-account, niet in een echte Claude Code- of Codex-sessie, en het dashboard niet in een echte
-  terminal. De Gmail-koppeling is alleen tegen een nagebootste API getest.
+- **Een paar MCP-tools zeggen iets over `local_only`-accounts**: `mail_privacy_status` noemt de
+  account-id, `mail_security_status` telt en toont geweigerde acties over alle accounts. Zie
+  [PRIVACY.md](PRIVACY.md).
+- **Bijna niets is live geverifieerd.** De eigenschappen hierboven worden door geautomatiseerde tests
+  bewaakt tegen nagebootste servers. Live getest is alleen: inloggen op een echte IMAP/SMTP-mailbox en
+  de inbox lezen via de Claude Desktop-extensie (Linux Mint). Goedkeuren en verzenden zijn niet live
+  getest, MailPilot is niet gebruikt met een echt Gmail-account of in een echte Claude Code- of
+  Codex-sessie, en het dashboard niet in een echte terminal. De Gmail-koppeling is alleen tegen een
+  nagebootste API getest.
 
 ## Praktische adviezen
 

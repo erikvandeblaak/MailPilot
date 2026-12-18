@@ -331,7 +331,7 @@ Dit is een bewuste keuze, geen vergissing: zie [adr/0004-geen-daemon-approval-vi
 - **De metadatacache bevat persoonsgegevens**: afzenders, ontvangers, onderwerpen. Ontvangen berichtteksten worden niet opgeslagen; eigen concepten wel. De database is niet versleuteld; `secure_delete` staat aan.
 - **Wat naar de AI-client gaat, gaat naar de AI-provider.** MailPilot heeft daar geen zeggenschap meer over.
 - **Geen ondertekende binaries.** De repository bevat `deny.toml` (cargo-deny) en CI-workflows voor fmt, clippy, tests, cargo-deny en een geheimenscan (`.github/workflows/`), en de release-workflow maakt `SHA256SUMS.txt`. `cargo deny check` slaagt lokaal; van de workflows is nog geen run vastgelegd. Zie THREAT_MODEL D20.
-- **Niets is live geverifieerd**: geen echte mailprovider, geen echte AI-client, geen echte terminal voor het dashboard.
+- **Bijna niets is live geverifieerd**: alleen inloggen op een echte IMAP/SMTP-mailbox en de inbox lezen via de Claude Desktop-extensie (Linux Mint) zijn live getest. Niet live: goedkeuren en verzenden, Gmail, Claude Code/Codex, het dashboard in een echte terminal.
 
 ## 9. Verharding met AgentShield
 
@@ -478,7 +478,7 @@ Elk punt hieronder is in de code opgelost. De kolom Test noemt de geautomatiseer
 | Gat | Zie |
 |---|---|
 | Geen bescherming tegen processen van dezelfde gebruiker | §8; THREAT_MODEL D22 |
-| Niets is live geverifieerd (mailprovider, Gmail, AI-clients, dashboard in een echte terminal) | Stand van de implementatie |
+| Bijna niets is live geverifieerd (alleen inloggen IMAP/SMTP en inbox lezen via Claude Desktop op Linux Mint); niet: goedkeuren, verzenden, Gmail, Claude Code/Codex, dashboard in een echte terminal | Stand van de implementatie |
 | `mail_privacy_status` noemt de id van LocalOnly-accounts (bewust); `mail_security_status` telt en toont geweigerde acties over alle accounts | §5 |
 | Bevestigingscode van het dashboard zonder rejection sampling | §3 |
 | TLS-interceptie wordt zonder `ca_file` niet opgemerkt; voor Gmail is er geen `ca_file` | §6; THREAT_MODEL D25 |
